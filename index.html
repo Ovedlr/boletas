@@ -1922,7 +1922,7 @@ async function descargarPDF(o, btn, imprimir) {
 const SECCIONES_ADMIN = {
   eventos: {titulo: 'Boletería y eventos', pestanas: [['eventos', 'Eventos: flyer, información y aforo'], ['ventas', 'Ventas y pagos'], ['ingreso', 'Control de ingreso'], ['contactos', 'Contactos'], ['mensajes', 'Mensajes'], ['datos', 'Base de datos (Excel)']]},
   inscripciones: {titulo: 'Inscripciones a clases', pestanas: [['inscripciones', 'Clases regulares'], ['semillas', 'Semillas en Movimiento']]},
-  web: {titulo: 'Página web', pestanas: [['comentarios', 'Comentarios y reseñas'], ['blog', 'Blog']]},
+  web: {titulo: 'Página web', pestanas: [['comentarios', 'Comentarios y reseñas'], ['blog', 'Blog'], ['encabezado', 'Encabezado'], ['eventospasados', 'Eventos pasados']]},
   emisora: {titulo: 'Barakah Radio', pestanas: [['emisora', 'Panel de la emisora'], ['transmitir', 'Transmitir en vivo (RadioBOSS)']]},
   cues: {titulo: 'Cues · Estudio', pestanas: [['cuesvideos', 'Videos de estudio'], ['cuesestudiantes', 'Estudiantes'], ['cuesrevision', 'Revisión de entregas']]},
   artistas: {titulo: 'Portal de artistas', pestanas: [['artistas', 'Artistas registrados'], ['artsolicitudes', 'Solicitudes y pagos'], ['artpipeline', 'Pipeline de ventas'], ['artseguridad', 'Seguridad']]}
@@ -1954,7 +1954,7 @@ async function vistaAdmin(main) {
   await pintarAdmin();
 }
 function irPestana(k, editar) {
-  if (ADMIN.pestana !== k) { INS.filtro = ''; INS.estado = ''; WEB.editar = undefined; }
+  if (ADMIN.pestana !== k) { INS.filtro = ''; INS.estado = ''; WEB.editar = undefined; WEB.galeria = undefined; }
   ADMIN.pestana = k; ADMIN.editar = editar || null;
   $$('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === k));
   pintarAdmin();
@@ -1983,7 +1983,7 @@ async function pintarAdmin() {
   caja.innerHTML = cargando();
   try {
     if (ADMIN.seccion === 'inscripciones') { await ({inscripciones: adminInscripciones, semillas: adminSemillas}[ADMIN.pestana] || adminInscripciones)(caja); return; }
-    if (ADMIN.seccion === 'web') { await ({comentarios: adminComentarios, blog: adminBlog}[ADMIN.pestana] || adminComentarios)(caja); return; }
+    if (ADMIN.seccion === 'web') { await ({comentarios: adminComentarios, blog: adminBlog, encabezado: adminEncabezado, eventospasados: adminEventosPasados}[ADMIN.pestana] || adminComentarios)(caja); if (['comentarios', 'blog'].includes(ADMIN.pestana) && WEB.editar === undefined) cajaRecuperacion(caja); return; }
     if (ADMIN.seccion === 'cues') { await ({cuesvideos: adminCuesVideos, cuesestudiantes: adminCuesEstudiantes, cuesrevision: adminCuesRevision}[ADMIN.pestana] || adminCuesVideos)(caja); return; }
     if (ADMIN.seccion === 'artistas') { await ({artistas: adminArtistas, artsolicitudes: adminArtSolicitudes, artpipeline: adminArtPipeline, artseguridad: adminArtSeguridad}[ADMIN.pestana] || adminArtistas)(caja); return; }
     if (ADMIN.seccion === 'emisora') { await ({emisora: adminEmisora, transmitir: adminTransmitir}[ADMIN.pestana] || adminEmisora)(caja); return; }
@@ -3128,13 +3128,236 @@ function dialogoResponder(x) {
   });
 }
 function dialogoEliminarComentario(x) {
-  const m = abrirModal(`<h2>Eliminar comentario</h2><p>El comentario de <b>${esc(x.nombre)}</b> se borra definitivamente de la página y de la hoja de Drive.</p>
+  const m = abrirModal(`<h2>Eliminar comentario</h2><p>El comentario de <b>${esc(x.nombre)}</b> se quita de la página y de la hoja de Drive (queda una copia en la pestaña Papelera).</p>
     <p class="nota" style="margin:0 0 14px">Si solo no quieres que se vea, usa <b>Ocultar de la página</b>: así queda el registro. Elimina cuando la persona lo pida o sea una prueba.</p>
     <div class="acciones"><button class="btn btn-sec" type="button" data-cerrar>Cancelar</button><button class="btn btn-peligro" type="button" id="elc-ok" style="border-width:2px">Sí, eliminar</button></div>`);
   $('#elc-ok', m.caja).addEventListener('click', async e => {
     const b = e.currentTarget; bloquear(b, 'Eliminando…');
     try { await llamarAdmin('eliminarComentario', {id: x.id}); m.cerrar(); avisar('Comentario eliminado.', 'ok'); pintarAdmin(); } catch (err) { desbloquear(b); avisar(err.message, 'error'); }
   });
+}
+
+/* ---------- Página web: recuperación de comentarios y blog (servidor v14, archivo Web.gs) ---------- */
+async function cajaRecuperacion(caja) {
+  const zona = document.createElement('div'); caja.prepend(zona);
+  let d; try { d = await llamarAdmin('diagnosticoWeb'); } catch (e) { return; } // servidor sin Web.gs: no se muestra
+  if (!d.otras.length || !(d.faltan.Comentarios || d.faltan.Blog)) return;
+  zona.innerHTML = `<div class="tarjeta" style="margin-bottom:16px;border-color:var(--color-principal)"><h2 style="font-size:1.1rem;margin:0 0 6px">Hay información para recuperar</h2>
+    <p class="mini" style="margin:0 0 10px">Encontramos en Drive otra hoja “Página web Barakah” (o un respaldo) con <b>${d.faltan.Comentarios} comentarios</b> y <b>${d.faltan.Blog} artículos</b> que no están en la hoja que usa la página.
+      Al recuperar se copian a la hoja actual. No se borra ni se cambia nada de lo que ya existe.</p>
+    <p class="mini secundario" style="margin:0 0 10px">${d.otras.map(o => `<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.nombre)}</a>${o.papelera ? ' (en la papelera de Drive)' : ''} · ${o.filas.Comentarios || 0} comentarios, ${o.filas.Blog || 0} artículos`).join('<br>')}</p>
+    <button class="btn btn-peq" type="button" id="rec-ok">Recuperar ahora</button></div>`;
+  $('#rec-ok', zona).addEventListener('click', async e => { const b = e.currentTarget; bloquear(b, 'Recuperando…');
+    try { const r = await llamarAdmin('recuperarWeb'); avisar(r.mensaje, 'ok', 9000); pintarAdmin(); } catch (err) { desbloquear(b); avisar(err.message, 'error', 8000); } });
+}
+async function subirImagenWebPanel(file, carpeta, max = 2000) {
+  const dataUrl = await prepararImagen(file, max);
+  return MODO_DEMO ? dataUrl : llamarAdmin('subirImagenWeb', {nombre: file.name, tipo: 'image/jpeg', base64: dataUrl.split(',')[1], carpeta});
+}
+
+/* ---------- Página web: encabezado (opción por defecto o carrusel de 1 a 5 imágenes) ---------- */
+async function adminEncabezado(caja) {
+  const e = await llamarAdmin('encabezado');
+  const df = Object.assign({antetitulo: '', titulo: '', texto: '', imagen: '', alt: '', boton: '', enlace: ''}, e.defecto || {});
+  const imgs = ((e.carrusel || {}).imagenes || []).map(x => Object.assign({}, x));
+  let modo = e.modo === 'CARRUSEL' ? 'CARRUSEL' : 'DEFECTO';
+  const campo = (id, label, val, max, ph = '', extra = '') => `<div class="campo"><label for="${id}">${label}</label><input id="${id}" maxlength="${max}" value="${esc(val)}" placeholder="${esc(ph)}" ${extra}></div>`;
+  caja.innerHTML = `<div class="nota" style="margin-bottom:16px">Primera parte de <a href="https://albarakah.com.co/" target="_blank" rel="noopener">albarakah.com.co</a>. Elige una opción y pulsa <b>Publicar</b>: el cambio se ve en la página al recargarla.</div>
+    <div class="pestanas" role="radiogroup" aria-label="Tipo de encabezado" style="margin:0 0 14px">
+      <button type="button" role="radio" data-modo="DEFECTO">1. Por defecto (texto e imagen)</button><button type="button" role="radio" data-modo="CARRUSEL">2. Carrusel de imágenes</button></div>
+    <form id="form-enc" novalidate>
+      <div class="tarjeta form-grid" id="enc-defecto">
+        <p class="mini secundario" style="margin:0">Así está hoy la página. Cambia la imagen por la de un evento o un aviso importante. Los campos vacíos usan el texto de siempre. Imagen vertical (2:3), por ejemplo 1000 × 1500 px.</p>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
+          <img id="df-prev" alt="" style="width:140px;aspect-ratio:2/3;object-fit:cover;border-radius:8px;border:1px solid var(--borde);${df.imagen ? '' : 'display:none'}" src="${esc(df.imagen)}">
+          <div style="display:grid;gap:8px"><label class="btn btn-sec btn-peq" style="cursor:pointer">Subir imagen<input type="file" id="df-img" accept="image/jpeg,image/png,image/webp" hidden></label>
+            <button class="btn btn-sec btn-peq" type="button" id="df-quitar" style="${df.imagen ? '' : 'display:none'}">Volver a la foto de siempre</button></div></div>
+        ${campo('df-alt', 'Descripción de la imagen (para personas ciegas)', df.alt, 200, 'Ej.: Afiche de RAÍCES, 20 de febrero en el Teatro Galeón')}
+        <div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+          ${campo('df-ante', 'Texto pequeño de arriba', df.antetitulo, 80, 'Corporación cultural y artística')}${campo('df-titulo', 'Título', df.titulo, 60, 'Barakah')}</div>
+        <div class="campo"><label for="df-texto">Texto</label><textarea id="df-texto" rows="2" maxlength="300" placeholder="Danza árabe, bollywood, contemporánea y folclor egipcio: descubre la bendición de expresarte bailando.">${esc(df.texto)}</textarea></div>
+        <div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+          ${campo('df-boton', 'Botón adicional (opcional)', df.boton, 40, 'Ej.: Comprar boletas')}${campo('df-enlace', 'Enlace del botón', df.enlace, 300, 'https://ovedlr.github.io/boletas/')}</div>
+        <p class="mini secundario" style="margin:0">Los botones Inscribirme y WhatsApp siempre se muestran.</p>
+      </div>
+      <div class="tarjeta" id="enc-carrusel">
+        <p class="mini secundario" style="margin:0 0 10px">De 1 a 5 imágenes horizontales a todo el ancho, que pasan solas. Tamaño recomendado: 2100 × 900 px (formato 21:9). Cada imagen puede llevar título, texto y un botón con enlace (todo opcional).</p>
+        <div id="car-lista" style="display:grid;gap:12px"></div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:12px">
+          <label class="btn btn-sec btn-peq" style="cursor:pointer" id="car-add-lbl">+ Agregar imagen<input type="file" id="car-add" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
+          <div class="campo" style="margin:0"><label for="car-int">Segundos por imagen</label><input id="car-int" type="number" min="3" max="15" value="${esc((e.carrusel || {}).intervalo || 6)}" style="width:90px"></div></div>
+      </div>
+      <div class="acciones" style="justify-content:flex-start;margin-top:14px"><button class="btn" type="submit" id="enc-ok">Publicar en la página</button>
+        <a class="btn btn-sec" href="https://albarakah.com.co/" target="_blank" rel="noopener">Ver la página</a></div>
+    </form>`;
+  const pintarModo = () => { $$('[data-modo]', caja).forEach(b => b.setAttribute('aria-checked', b.dataset.modo === modo)); $$('[data-modo]', caja).forEach(b => b.setAttribute('aria-selected', b.dataset.modo === modo)); $('#enc-defecto').style.display = modo === 'DEFECTO' ? '' : 'none'; $('#enc-carrusel').style.display = modo === 'CARRUSEL' ? '' : 'none'; };
+  $$('[data-modo]', caja).forEach(b => b.addEventListener('click', () => { modo = b.dataset.modo; pintarModo(); }));
+  const ponerDf = url => { df.imagen = url; $('#df-prev').src = url; $('#df-prev').style.display = url ? '' : 'none'; $('#df-quitar').style.display = url ? '' : 'none'; };
+  $('#df-quitar').addEventListener('click', () => ponerDf(''));
+  $('#df-img').addEventListener('change', async ev => { const f = ev.target.files[0]; if (!f) return; const l = ev.target.parentElement; l.style.opacity = .6;
+    try { ponerDf(await subirImagenWebPanel(f, 'Encabezado', 1500)); avisar('Imagen lista. Pulsa Publicar para verla en la página.', 'ok'); } catch (err) { avisar(err.message, 'error'); } l.style.opacity = 1; ev.target.value = ''; });
+  const leerCar = () => $$('[data-car]', caja).forEach(art => { const k = +art.dataset.car; ['titulo', 'texto', 'boton', 'enlace', 'alt'].forEach(c => { imgs[k][c] = $(`[data-c="${c}"]`, art).value; }); });
+  const pintarCar = () => {
+    $('#car-lista').innerHTML = imgs.map((x, k) => `<article class="tarjeta" data-car="${k}" style="margin:0;display:grid;gap:10px;grid-template-columns:minmax(160px,220px) 1fr">
+        <img src="${esc(x.url)}" alt="" style="width:100%;aspect-ratio:21/9;object-fit:cover;border-radius:8px;border:1px solid var(--borde)">
+        <div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+          <div class="campo" style="margin:0"><label class="mini">Título</label><input data-c="titulo" maxlength="90" placeholder="Título (opcional)" value="${esc(x.titulo || '')}" aria-label="Título de la imagen ${k + 1}"></div>
+          <div class="campo" style="margin:0"><label class="mini">Texto</label><input data-c="texto" maxlength="200" placeholder="Texto (opcional)" value="${esc(x.texto || '')}" aria-label="Texto de la imagen ${k + 1}"></div>
+          <div class="campo" style="margin:0"><label class="mini">Botón</label><input data-c="boton" maxlength="40" placeholder="Botón (opcional)" value="${esc(x.boton || '')}" aria-label="Botón de la imagen ${k + 1}"></div>
+          <div class="campo" style="margin:0"><label class="mini">Enlace al tocar la imagen</label><input data-c="enlace" maxlength="300" placeholder="Enlace al tocar la imagen (opcional)" value="${esc(x.enlace || '')}" aria-label="Enlace de la imagen ${k + 1}"></div>
+          <div class="campo" style="margin:0;grid-column:1/-1"><label class="mini">Descripción para personas ciegas</label><input data-c="alt" maxlength="160" placeholder="Descripción para personas ciegas" value="${esc(x.alt || '')}" aria-label="Descripción de la imagen ${k + 1}"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1"><button class="btn btn-sec btn-peq" type="button" data-mover="-1" data-k="${k}" ${k ? '' : 'disabled'}>↑ Subir</button><button class="btn btn-sec btn-peq" type="button" data-mover="1" data-k="${k}" ${k < imgs.length - 1 ? '' : 'disabled'}>↓ Bajar</button><button class="btn btn-peligro btn-peq" type="button" data-quitar="${k}">Quitar del carrusel</button></div></div></article>`).join('')
+      || '<div class="nota">Aún no hay imágenes. Agrega de 1 a 5.</div>';
+    $('#car-add-lbl').style.display = imgs.length >= 5 ? 'none' : '';
+  };
+  $('#car-lista').addEventListener('click', ev => {
+    const q = ev.target.closest('[data-quitar]'), m = ev.target.closest('[data-mover]'); if (!q && !m) return; leerCar();
+    if (q) imgs.splice(+q.dataset.quitar, 1);
+    if (m) { const k = +m.dataset.k, j = k + +m.dataset.mover; [imgs[k], imgs[j]] = [imgs[j], imgs[k]]; }
+    pintarCar();
+  });
+  $('#car-add').addEventListener('change', async ev => {
+    const files = [...ev.target.files].slice(0, 5 - imgs.length); const l = ev.target.parentElement; l.style.opacity = .6; leerCar();
+    for (const f of files) { try { imgs.push({url: await subirImagenWebPanel(f, 'Encabezado', 2400), titulo: '', texto: '', boton: '', enlace: '', alt: ''}); pintarCar(); } catch (err) { avisar(err.message, 'error'); } }
+    if (ev.target.files.length > files.length) avisar('El carrusel admite máximo 5 imágenes.', 'error');
+    l.style.opacity = 1; ev.target.value = '';
+  });
+  $('#form-enc').addEventListener('submit', async ev => {
+    ev.preventDefault(); leerCar();
+    if (modo === 'CARRUSEL' && !imgs.length) { avisar('Agrega al menos una imagen al carrusel.', 'error'); return; }
+    const malo = [$('#df-enlace').value, ...imgs.map(x => x.enlace)].find(u => u && !/^(https:\/\/|\/|#)/.test(u.trim()));
+    if (malo) { avisar('Los enlaces deben empezar por https:// (o por / para páginas del sitio).', 'error', 7000); return; }
+    const b = $('#enc-ok'); bloquear(b, 'Publicando…');
+    try {
+      const r = await llamarAdmin('guardarEncabezado', {encabezado: {modo, defecto: {imagen: df.imagen, alt: $('#df-alt').value, antetitulo: $('#df-ante').value, titulo: $('#df-titulo').value, texto: $('#df-texto').value, boton: $('#df-boton').value, enlace: $('#df-enlace').value},
+        carrusel: {intervalo: +$('#car-int').value || 6, imagenes: imgs}}});
+      avisar(r.mensaje, 'ok', 7000);
+    } catch (err) { avisar(err.message, 'error', 8000); }
+    desbloquear(b);
+  });
+  pintarModo(); pintarCar();
+}
+
+/* ---------- Página web: eventos pasados (fotos, videos y comentarios del público) ---------- */
+async function adminEventosPasados(caja) {
+  const v = await llamarAdmin('galeriasAdmin');
+  if (WEB.galeria !== undefined) return editorGaleria(caja, WEB.galeria === null ? {} : (v.galerias.find(g => g.id === WEB.galeria) || {}), v.eventos);
+  const nombre = id => (v.galerias.find(g => g.id === id) || {}).nombre || '—';
+  caja.innerHTML = `<div class="nota" style="margin-bottom:16px">Sección <b>Eventos → Eventos pasados</b> de <a href="https://albarakah.com.co/#eventos" target="_blank" rel="noopener">albarakah.com.co</a>. Cada evento tiene su página con fotos, videos y los comentarios del público.
+      El <b>próximo evento</b> y la cuenta regresiva salen solos cuando publicas un evento con fecha futura en <b>Boletería y eventos</b>.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-bottom:12px"><button class="btn btn-dorado" type="button" id="nueva-gal">+ Nuevo evento pasado</button><button class="btn btn-sec btn-peq" type="button" id="act-gal">Actualizar</button></div>
+    <div class="tabla-marco"><table><thead><tr><th>Evento</th><th>Fecha</th><th>Fotos / videos</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+    ${v.galerias.map(g => `<tr><td><b>${esc(g.nombre)}</b><br><span class="mini secundario">/eventos/${esc(g.slug)}</span></td><td>${esc(g.fecha || '—')}</td><td>${g.fotos.length} / ${g.videos.length}</td>
+      <td>${g.estado === 'PUBLICADO' ? '<span class="chip chip-ok">Publicado</span>' : '<span class="chip chip-aviso">Borrador</span>'}</td>
+      <td><button class="btn btn-peq" data-acc="editar" data-id="${esc(g.id)}">Editar</button>${g.estado === 'PUBLICADO' ? `<a class="btn btn-sec btn-peq" href="https://albarakah.com.co/eventos/${esc(g.slug)}" target="_blank" rel="noopener">Ver</a>` : ''}
+        <button class="btn btn-peligro btn-peq" data-acc="eliminar" data-id="${esc(g.id)}">Eliminar</button></td></tr>`).join('') || '<tr><td colspan="5" class="secundario">Aún no hay eventos pasados. Crea el primero con las fotos y videos de tu última función.</td></tr>'}
+    </tbody></table></div>
+    <h2 style="font-size:1.2rem;margin:26px 0 10px">Comentarios del público</h2>
+    <div id="lista-op" style="display:grid;gap:12px">${v.opiniones.map(x => `<article class="tarjeta" style="margin:0${x.estado === 'OCULTO' ? ';opacity:.7' : ''}">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center">
+          <div><span class="chip chip-oro">${esc(nombre(x.galeriaId))}</span> ${x.estado === 'OCULTO' ? '<span class="chip chip-mal">Oculto</span>' : ''} ${x.respuesta ? '<span class="chip chip-ok">Respondido</span>' : '<span class="chip chip-aviso">Sin responder</span>'}</div>
+          <span class="mini secundario">${esc(x.id)} · ${esc(fechaHora(x.creado))}</span></div>
+        <p style="margin:10px 0 4px"><b>${esc(x.nombre)}</b> ${x.email ? `<span class="mini secundario">· ${esc(x.email)}</span>` : ''} ${x.estrellas ? `<span style="color:var(--color-principal)">${estrellasTxt(Number(x.estrellas))}</span>` : ''}</p>
+        <p style="margin:0;white-space:pre-line">${esc(x.texto)}</p>
+        ${x.respuesta ? `<div class="nota" style="margin:12px 0 0"><b>Respuesta de Barakah</b><br><span style="white-space:pre-line">${esc(x.respuesta)}</span></div>` : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-peq" data-op="responder" data-id="${esc(x.id)}">${x.respuesta ? 'Editar respuesta' : 'Responder'}</button>
+          <button class="btn btn-sec btn-peq" data-op="estado" data-id="${esc(x.id)}">${x.estado === 'OCULTO' ? 'Mostrar en la página' : 'Ocultar de la página'}</button>
+          <button class="btn btn-peligro btn-peq" data-op="eliminar" data-id="${esc(x.id)}">Eliminar</button></div></article>`).join('') || '<div class="nota">Aún no hay comentarios de eventos.</div>'}</div>`;
+  etiquetarTablas(caja);
+  $('#nueva-gal').addEventListener('click', () => { WEB.galeria = null; pintarAdmin(); });
+  $('#act-gal').addEventListener('click', pintarAdmin);
+  caja.onclick = async e => {
+    const b = e.target.closest('[data-acc],[data-op]'); if (!b) return;
+    if (b.dataset.acc) {
+      const g = v.galerias.find(x => x.id === b.dataset.id); if (!g) return;
+      if (b.dataset.acc === 'editar') { WEB.galeria = g.id; pintarAdmin(); return; }
+      const m = abrirModal(`<h2>Eliminar evento pasado</h2><p>“<b>${esc(g.nombre)}</b>” deja de verse en la página. Las fotos siguen en Drive y queda una copia de los datos en la pestaña Papelera de la hoja.</p><p class="nota" style="margin:0 0 14px">Si solo quieres retirarlo por un tiempo, edítalo y guárdalo como <b>borrador</b>.</p>
+        <div class="acciones"><button class="btn btn-sec" type="button" data-cerrar>Cancelar</button><button class="btn btn-peligro" type="button" id="elg-ok" style="border-width:2px">Sí, eliminar</button></div>`);
+      $('#elg-ok', m.caja).addEventListener('click', async ev => { const bb = ev.currentTarget; bloquear(bb, 'Eliminando…');
+        try { const r = await llamarAdmin('eliminarGaleria', {id: g.id}); m.cerrar(); avisar(r.mensaje, 'ok'); pintarAdmin(); } catch (err) { desbloquear(bb); avisar(err.message, 'error'); } });
+      return;
+    }
+    const x = v.opiniones.find(o => o.id === b.dataset.id); if (!x) return;
+    if (b.dataset.op === 'responder') {
+      const m = abrirModal(`<h2>${x.respuesta ? 'Editar respuesta' : 'Responder'} a ${esc(x.nombre)}</h2><div class="nota" style="margin:0 0 12px;white-space:pre-line">${esc(x.texto)}</div>
+        <div class="campo"><label for="rop-txt">Respuesta de Barakah (se publica debajo del comentario)</label><textarea id="rop-txt" rows="6" maxlength="1500">${esc(x.respuesta || '')}</textarea></div>
+        <div class="acciones"><button class="btn btn-sec" type="button" data-cerrar>Cancelar</button><button class="btn" type="button" id="rop-ok">Publicar respuesta</button></div>`, {ancho: true});
+      $('#rop-ok', m.caja).addEventListener('click', async ev => { const t = $('#rop-txt', m.caja).value.trim(); if (t.length < 3) { avisar('Escribe la respuesta.', 'error'); return; } const bb = ev.currentTarget; bloquear(bb, 'Publicando…');
+        try { const r = await llamarAdmin('responderOpinion', {id: x.id, respuesta: t}); m.cerrar(); avisar(r.mensaje, 'ok', 6000); pintarAdmin(); } catch (err) { desbloquear(bb); avisar(err.message, 'error'); } });
+      return;
+    }
+    if (b.dataset.op === 'eliminar') {
+      const m = abrirModal(`<h2>Eliminar comentario</h2><p>El comentario de <b>${esc(x.nombre)}</b> se quita de la página. Queda una copia en la pestaña Papelera de la hoja.</p>
+        <div class="acciones"><button class="btn btn-sec" type="button" data-cerrar>Cancelar</button><button class="btn btn-peligro" type="button" id="elop-ok" style="border-width:2px">Sí, eliminar</button></div>`);
+      $('#elop-ok', m.caja).addEventListener('click', async ev => { const bb = ev.currentTarget; bloquear(bb, 'Eliminando…');
+        try { await llamarAdmin('eliminarOpinion', {id: x.id}); m.cerrar(); avisar('Comentario eliminado.', 'ok'); pintarAdmin(); } catch (err) { desbloquear(bb); avisar(err.message, 'error'); } });
+      return;
+    }
+    bloquear(b, '…');
+    try { const r = await llamarAdmin('estadoOpinion', {id: x.id, estado: x.estado === 'OCULTO' ? 'PUBLICADO' : 'OCULTO'}); avisar(r.mensaje, 'ok'); pintarAdmin(); } catch (err) { desbloquear(b); avisar(err.message, 'error'); }
+  };
+}
+function editorGaleria(caja, g, eventos) {
+  const fotos = (g.fotos || []).map(f => Object.assign({}, f)), videos = (g.videos || []).map(x => Object.assign({}, x));
+  let portada = g.portada || '';
+  const pasados = eventos.filter(e => e.fecha && e.fecha <= new Date().toISOString().slice(0, 10));
+  caja.innerHTML = `<button class="btn btn-sec btn-peq" type="button" id="volver-gal">← Volver a la lista</button>
+    <h2 style="margin:16px 0 10px">${g.id ? 'Editar evento pasado' : 'Nuevo evento pasado'}</h2>
+    <form id="form-gal" class="tarjeta form-grid" novalidate>
+      ${!g.id && pasados.length ? `<div class="campo"><label for="gal-desde">Tomar los datos de un evento de la boletería (opcional)</label><select id="gal-desde"><option value="">— Escribirlos a mano —</option>${pasados.map(e => `<option value="${esc(e.id)}">${esc(e.nombre)} · ${esc(e.fecha)}</option>`).join('')}</select></div>` : ''}
+      <div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
+        <div class="campo"><label for="gal-nombre">Nombre del evento *</label><input id="gal-nombre" maxlength="120" value="${esc(g.nombre || '')}"></div>
+        <div class="campo"><label for="gal-fecha">Fecha</label><input id="gal-fecha" type="date" value="${esc(g.fecha || '')}"></div>
+        <div class="campo"><label for="gal-lugar">Lugar</label><input id="gal-lugar" maxlength="140" value="${esc(g.lugar || '')}" placeholder="Teatro Galeón, Bello"></div></div>
+      <div class="campo"><label for="gal-resumen">Texto del evento</label><textarea id="gal-resumen" rows="4" maxlength="2000" placeholder="Qué pasó, quiénes participaron, un agradecimiento…">${esc(g.resumen || '')}</textarea></div>
+      <div class="campo"><label>Portada</label><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <img id="gal-port" alt="" style="width:180px;aspect-ratio:16/10;object-fit:cover;border-radius:8px;border:1px solid var(--borde);${portada ? '' : 'display:none'}" src="${esc(portada)}">
+        <label class="btn btn-sec btn-peq" style="cursor:pointer">Subir portada<input type="file" id="gal-port-in" accept="image/jpeg,image/png,image/webp" hidden></label>
+        <span class="mini secundario">Si no subes portada, se usa la primera foto.</span></div></div>
+      <div class="campo"><label>Fotos (${'<span id="n-fotos">' + fotos.length + '</span>'} de 80)</label>
+        <div id="gal-fotos" style="display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(120px,1fr))"></div>
+        <label class="btn btn-sec btn-peq" style="cursor:pointer;margin-top:8px;width:max-content" id="gal-add-lbl">+ Agregar fotos<input type="file" id="gal-add" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
+        <p class="mini secundario" style="margin:4px 0 0">Puedes elegir varias a la vez. Se reducen a 1600 px antes de subirlas a Drive.</p></div>
+      <div class="campo"><label>Videos</label><div id="gal-videos" style="display:grid;gap:8px"></div>
+        <button class="btn btn-sec btn-peq" type="button" id="gal-vid-add" style="margin-top:8px;width:max-content">+ Agregar enlace de video</button>
+        <p class="mini secundario" style="margin:4px 0 0">Enlaces de YouTube, Vimeo o Google Drive se ven dentro de la página. Facebook, Instagram y TikTok se abren en una pestaña nueva.</p></div>
+      <div class="acciones" style="justify-content:flex-start"><button class="btn btn-sec" type="button" data-estado="BORRADOR">Guardar borrador</button><button class="btn" type="button" data-estado="PUBLICADO">${g.estado === 'PUBLICADO' ? 'Guardar y publicar' : 'Publicar'}</button></div>
+    </form>`;
+  const pintarFotos = () => {
+    $('#gal-fotos').innerHTML = fotos.map((f, k) => `<figure style="margin:0;position:relative"><img src="${esc(f.url)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--borde)">
+      <button type="button" class="btn btn-peligro btn-peq" data-qf="${k}" style="position:absolute;top:4px;right:4px;padding:2px 8px;background:rgba(0,0,0,.7)" aria-label="Quitar foto ${k + 1}">✕</button></figure>`).join('');
+    $('#n-fotos').textContent = fotos.length;
+  };
+  const pintarVideos = () => {
+    $('#gal-videos').innerHTML = videos.map((x, k) => `<div style="display:grid;gap:8px;grid-template-columns:2fr 1fr auto"><div class="campo" style="margin:0"><input data-v="url" data-k="${k}" placeholder="https://www.youtube.com/watch?v=…" value="${esc(x.url)}" aria-label="Enlace del video ${k + 1}"></div>
+      <div class="campo" style="margin:0"><input data-v="titulo" data-k="${k}" maxlength="120" placeholder="Título (opcional)" value="${esc(x.titulo || '')}" aria-label="Título del video ${k + 1}"></div><button type="button" class="btn btn-peligro btn-peq" data-qv="${k}">Quitar</button></div>`).join('');
+  };
+  const leerVideos = () => $$('[data-v]', caja).forEach(i => { videos[+i.dataset.k][i.dataset.v] = i.value.trim(); });
+  pintarFotos(); pintarVideos();
+  $('#volver-gal').addEventListener('click', () => { WEB.galeria = undefined; pintarAdmin(); });
+  const desde = $('#gal-desde');
+  if (desde) desde.addEventListener('change', () => { const e = eventos.find(x => x.id === desde.value); if (!e) return;
+    $('#gal-nombre').value = e.nombre; $('#gal-fecha').value = e.fecha; $('#gal-lugar').value = [e.lugar, (e.ciudad || '').split(',')[0]].filter(Boolean).join(', ');
+    if (!portada && e.flyer && /^https:/.test(e.flyer)) { portada = e.flyer; $('#gal-port').src = portada; $('#gal-port').style.display = ''; } });
+  $('#gal-port-in').addEventListener('change', async ev => { const f = ev.target.files[0]; if (!f) return; const l = ev.target.parentElement; l.style.opacity = .6;
+    try { portada = await subirImagenWebPanel(f, 'Eventos', 1600); $('#gal-port').src = portada; $('#gal-port').style.display = ''; avisar('Portada lista.', 'ok'); } catch (err) { avisar(err.message, 'error'); } l.style.opacity = 1; ev.target.value = ''; });
+  $('#gal-add').addEventListener('change', async ev => {
+    const files = [...ev.target.files].slice(0, 80 - fotos.length); const l = $('#gal-add-lbl'); l.style.opacity = .6; let n = 0;
+    for (const f of files) { avisar(`Subiendo foto ${++n} de ${files.length}…`); try { fotos.push({url: await subirImagenWebPanel(f, 'Eventos', 1600), alt: ''}); pintarFotos(); } catch (err) { avisar(f.name + ': ' + err.message, 'error'); } }
+    avisar('Fotos listas. Recuerda guardar.', 'ok'); l.style.opacity = 1; ev.target.value = '';
+  });
+  $('#gal-fotos').addEventListener('click', ev => { const b = ev.target.closest('[data-qf]'); if (!b) return; fotos.splice(+b.dataset.qf, 1); pintarFotos(); });
+  $('#gal-vid-add').addEventListener('click', () => { leerVideos(); videos.push({url: '', titulo: ''}); pintarVideos(); $$('[data-v="url"]', caja).pop().focus(); });
+  $('#gal-videos').addEventListener('click', ev => { const b = ev.target.closest('[data-qv]'); if (!b) return; leerVideos(); videos.splice(+b.dataset.qv, 1); pintarVideos(); });
+  $$('[data-estado]', caja).forEach(btn => btn.addEventListener('click', async () => {
+    leerVideos();
+    const galeria = {id: g.id, nombre: $('#gal-nombre').value, fecha: $('#gal-fecha').value, lugar: $('#gal-lugar').value, resumen: $('#gal-resumen').value, portada, fotos, videos: videos.filter(x => x.url), estado: btn.dataset.estado,
+      eventoId: g.eventoId || (desde && desde.value) || ''};
+    if (galeria.nombre.trim().length < 3) { avisar('Escribe el nombre del evento.', 'error'); $('#gal-nombre').focus(); return; }
+    bloquear(btn, 'Guardando…');
+    try { const r = await llamarAdmin('guardarGaleria', {galeria}); avisar(r.mensaje + (galeria.estado === 'PUBLICADO' ? ' ' + r.url : ''), 'ok', 8000); WEB.galeria = undefined; pintarAdmin(); }
+    catch (err) { desbloquear(btn); avisar(err.message, 'error', 8000); }
+  }));
 }
 
 /* ---------- Barakah Radio: administración de la emisora ----------
@@ -3242,7 +3465,7 @@ async function adminBlog(caja) {
     const b = e.target.closest('[data-acc]'); if (!b) return;
     const a = lista.find(x => x.id === b.dataset.id); if (!a) return;
     if (b.dataset.acc === 'editar') { WEB.editar = a.id; pintarAdmin(); return; }
-    const m = abrirModal(`<h2>Eliminar artículo</h2><p>“<b>${esc(a.titulo)}</b>” se borra definitivamente del blog.</p><p class="nota" style="margin:0 0 14px">Si solo quieres retirarlo por un tiempo, edítalo y guárdalo como <b>borrador</b>.</p>
+    const m = abrirModal(`<h2>Eliminar artículo</h2><p>“<b>${esc(a.titulo)}</b>” se quita del blog (queda una copia en la pestaña Papelera de la hoja).</p><p class="nota" style="margin:0 0 14px">Si solo quieres retirarlo por un tiempo, edítalo y guárdalo como <b>borrador</b>.</p>
       <div class="acciones"><button class="btn btn-sec" type="button" data-cerrar>Cancelar</button><button class="btn btn-peligro" type="button" id="ela-ok" style="border-width:2px">Sí, eliminar</button></div>`);
     $('#ela-ok', m.caja).addEventListener('click', async ev => { const bb = ev.currentTarget; bloquear(bb, 'Eliminando…');
       try { await llamarAdmin('eliminarArticulo', {id: a.id}); m.cerrar(); avisar('Artículo eliminado.', 'ok'); pintarAdmin(); } catch (err) { desbloquear(bb); avisar(err.message, 'error'); } });
