@@ -1935,15 +1935,15 @@ async function vistaAdmin(main) {
   main.innerHTML = `<div class="contenedor">
     <div class="admin-cab"><div><h1 style="font-size:clamp(1.6rem,4vw,2.2rem);margin:0">Panel de administración</h1>
         <span class="chip ${MODO_DEMO ? 'chip-aviso' : 'chip-ok'}" style="margin-top:6px">${MODO_DEMO ? '⚠ Modo demostración: no se envían correos ni se guarda en Drive' : '✓ Conectado al servidor y a Drive'}</span></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-dorado btn-peq" id="abrir-base" type="button">${ADMIN.seccion === 'inscripciones' ? 'Abrir hoja de inscripciones' : ADMIN.seccion === 'web' ? 'Ver la página web' : ADMIN.seccion === 'emisora' ? 'Escuchar la radio' : ADMIN.seccion === 'cues' ? 'Abrir la página del estudiante' : ADMIN.seccion === 'artistas' ? 'Ver el Portal de los artistas' : 'Abrir base de datos'}</button><button class="btn btn-sec btn-peq" id="salir" type="button">Cerrar sesión</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-dorado btn-peq" id="abrir-base" type="button">${ADMIN.seccion === 'inscripciones' ? 'Abrir hoja de inscripciones' : ADMIN.seccion === 'web' ? 'Ver la página web' : ADMIN.seccion === 'emisora' ? 'Escuchar la radio' : ADMIN.seccion === 'cues' ? 'Abrir la página del estudiante' : ADMIN.seccion === 'artistas' ? 'Ver el Portal de los artistas' : ADMIN.seccion === 'firmas' ? 'Verificar un documento firmado' : 'Abrir base de datos'}</button><button class="btn btn-sec btn-peq" id="salir" type="button">Cerrar sesión</button></div></div>
     <div class="secciones-admin" role="group" aria-label="Área del panel">
-      ${Object.entries(SECCIONES_ADMIN).map(([k, sec]) => `<button type="button" data-seccion="${k}" aria-pressed="${ADMIN.seccion === k}"><span aria-hidden="true">${{eventos: '🎟️', inscripciones: '💃', web: '🌐', emisora: '📻', cues: '🎬', artistas: '🎭'}[k]}</span> ${esc(sec.titulo)}</button>`).join('')}
+      ${Object.entries(SECCIONES_ADMIN).map(([k, sec]) => `<button type="button" data-seccion="${k}" aria-pressed="${ADMIN.seccion === k}"><span aria-hidden="true">${{eventos: '🎟️', inscripciones: '💃', web: '🌐', emisora: '📻', cues: '🎬', artistas: '🎭', firmas: '✍️'}[k]}</span> ${esc(sec.titulo)}</button>`).join('')}
     </div>
     <div class="pestanas" role="tablist" aria-label="Pestañas de ${esc(SECCIONES_ADMIN[ADMIN.seccion].titulo)}">
       ${SECCIONES_ADMIN[ADMIN.seccion].pestanas.map(([k, t]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${ADMIN.pestana === k}">${t}</button>`).join('')}
     </div><section id="admin-cuerpo" role="tabpanel"></section></div>`;
   $('#salir').addEventListener('click', () => { Sesion.salir(); enrutar(); });
-  $('#abrir-base').addEventListener('click', e => ADMIN.seccion === 'inscripciones' ? abrirHojaIns(e.currentTarget) : ADMIN.seccion === 'web' ? window.open('https://albarakah.com.co/', '_blank', 'noopener') : ADMIN.seccion === 'emisora' ? window.open(RADIO.pagina, '_blank', 'noopener') : ADMIN.seccion === 'cues' ? window.open('https://albarakah.com.co/estudio/', '_blank', 'noopener') : ADMIN.seccion === 'artistas' ? window.open('https://albarakah.com.co/artistas', '_blank', 'noopener') : abrirBaseDatos());
+  $('#abrir-base').addEventListener('click', e => ADMIN.seccion === 'inscripciones' ? abrirHojaIns(e.currentTarget) : ADMIN.seccion === 'web' ? window.open('https://albarakah.com.co/', '_blank', 'noopener') : ADMIN.seccion === 'emisora' ? window.open(RADIO.pagina, '_blank', 'noopener') : ADMIN.seccion === 'cues' ? window.open('https://albarakah.com.co/estudio/', '_blank', 'noopener') : ADMIN.seccion === 'artistas' ? window.open('https://albarakah.com.co/artistas', '_blank', 'noopener') : ADMIN.seccion === 'firmas' ? window.open(urlSitio() + '#/verificar-firma', '_blank', 'noopener') : abrirBaseDatos());
   $$('[data-seccion]').forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.seccion; if (k === ADMIN.seccion) return;
     ADMIN.seccion = k; ADMIN.pestana = SECCIONES_ADMIN[k].pestanas[0][0]; INS.filtro = ''; INS.estado = '';
@@ -1986,6 +1986,7 @@ async function pintarAdmin() {
     if (ADMIN.seccion === 'web') { await ({comentarios: adminComentarios, blog: adminBlog, encabezado: adminEncabezado, eventospasados: adminEventosPasados}[ADMIN.pestana] || adminComentarios)(caja); if (['comentarios', 'blog'].includes(ADMIN.pestana) && WEB.editar === undefined) cajaRecuperacion(caja); return; }
     if (ADMIN.seccion === 'cues') { await ({cuesvideos: adminCuesVideos, cuesestudiantes: adminCuesEstudiantes, cuesrevision: adminCuesRevision}[ADMIN.pestana] || adminCuesVideos)(caja); return; }
     if (ADMIN.seccion === 'artistas') { await ({artistas: adminArtistas, artsolicitudes: adminArtSolicitudes, artpipeline: adminArtPipeline, artseguridad: adminArtSeguridad}[ADMIN.pestana] || adminArtistas)(caja); return; }
+    if (ADMIN.seccion === 'firmas') { await FirmasPanel.pintar(caja, ADMIN.pestana); return; }   // firmas.js
     if (ADMIN.seccion === 'emisora') { await ({emisora: adminEmisora, transmitir: adminTransmitir}[ADMIN.pestana] || adminEmisora)(caja); return; }
     ADMIN.eventos = (await llamarAdmin('eventos')).sort((a, b) => momentoEvento(b) - momentoEvento(a));
     if (!ADMIN.eventoSel || !ADMIN.eventos.find(e => e.id === ADMIN.eventoSel)) {
@@ -3956,5 +3957,7 @@ document.addEventListener('click', async e => {
 window.addEventListener('hashchange', enrutar);
 document.addEventListener('DOMContentLoaded', () => { pintarMarco(); enrutar(); });
 </script>
+<!-- Módulo de firma electrónica (panel y página pública de firma). Servidor propio: firmas/servidor -->
+<script src="firmas.js?v=1"></script>
 </body>
 </html>
