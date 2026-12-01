@@ -8,7 +8,7 @@
 const FIRMAS_CONFIG = {
   /* URL /exec del servidor "Firmas Barakah" (o la del Worker de Cloudflare si se usa el proxy).
      Vacío = el módulo muestra las instrucciones de instalación. No es un secreto. */
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbxcffjf2rcIU1GVWo31N19iIvvPICFoIRscbh_guJTA-Gx68cFVQ070ZSuuihAEMw0/exec',
   OBTENER_IP: true   // consulta la IP pública del firmante en api.ipify.org (se informa en el aviso de privacidad)
 };
 
