@@ -77,6 +77,7 @@ async function ipPublicaFE() {
 }
 /* Consultas de solo lectura: se pueden repetir sin riesgo. Las demás acciones (guardar, enviar, firmar…) se intentan una sola vez. */
 const FE_LECTURAS = new Set(['fadmin_resumen', 'fadmin_config', 'fadmin_plantillas', 'fadmin_documentos', 'fadmin_documento', 'fadmin_cobros', 'fadmin_analitica', 'fadmin_vista_previa', 'fadmin_auditoria_verificar']);
+const FE_MEMORIA = new Set(['fadmin_config', 'fadmin_plantillas']);
 const FirmasApi = {
   cola: Promise.resolve(),
   /* Un intento: sin cookies de Google y con límite de espera (si se cuelga, se aborta). */
@@ -102,9 +103,13 @@ const FirmasApi = {
     }
   },
   /* Panel: de una en una, para no saturar el arranque en frío de Apps Script con peticiones simultáneas. */
+  memoria: new Map(),   // respuestas recientes de plantillas y ajustes, para no pedirlas de nuevo al cambiar de pestaña
   admin(accion, datos = {}) {
+    const clave = 'fadmin_' + accion;
+    if (FE_MEMORIA.has(clave)) { const m = this.memoria.get(clave); if (m && Date.now() - m.t < 60000) return Promise.resolve(JSON.parse(m.j)); }
+    else if (!FE_LECTURAS.has(clave)) this.memoria.clear();   // una escritura invalida lo guardado
     const ejecutar = async () => {
-      try { return await this.llamar('fadmin_' + accion, Object.assign({token: Sesion.token()}, datos)); }
+      try { const r = await this.llamar(clave, Object.assign({token: Sesion.token()}, datos)); if (FE_MEMORIA.has(clave)) this.memoria.set(clave, {t: Date.now(), j: JSON.stringify(r)}); return r; }
       catch (err) { if (err.codigo === 'SESION') { Sesion.salir(); avisar('La sesión venció. Ingresa de nuevo.', 'error'); enrutar(); } throw err; }
     };
     const p = this.cola.then(ejecutar, ejecutar);
@@ -140,6 +145,8 @@ function precalentarFirmas() {
   feCalentado = true;
   FirmasApi.admin('config').catch(() => { feCalentado = false; });
 }
+/* Mientras el panel está abierto y ya se usó Firma electrónica, una consulta liviana cada 4 minutos mantiene despierto el servidor y recordada la sesión. */
+setInterval(() => { if (feCalentado && !document.hidden && document.getElementById('admin-cuerpo')) { feCalentado = true; FirmasApi.admin('resumen').catch(() => {}); } }, 240000);
 try {
   const pintarAdminOriginal = pintarAdmin;
   pintarAdmin = async function () { setTimeout(precalentarFirmas, 300); return pintarAdminOriginal.apply(this, arguments); };
