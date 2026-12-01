@@ -737,8 +737,7 @@ function modalCrearFirmaFE(nombre, alAplicar) {
 
 async function vistaFirmar(main, id, token) {
   document.title = 'Firma electrónica · ' + CONFIG.NOMBRE_CORTO;
-  if (window.__feMsg) { window.removeEventListener('message', window.__feMsg); window.__feMsg = null; }
-  if (!FIRMAS_CONFIG.API_URL) { main.innerHTML = `<div class="contenedor vacio"><h1>Firma electrónica</h1><p>El servicio de firma aún no está disponible.</p></div>`; return; }
+    if (!FIRMAS_CONFIG.API_URL) { main.innerHTML = `<div class="contenedor vacio"><h1>Firma electrónica</h1><p>El servicio de firma aún no está disponible.</p></div>`; return; }
   const r = await FirmasApi.llamar('firma_abrir', {id, token}, true);
   const d = r.doc, f = r.firmante;
   const firmados = r.firmantes.filter(x => x.estado === 'FIRMADO').length;
@@ -760,88 +759,83 @@ async function vistaFirmar(main, id, token) {
 
   const exigeCodigo = r.exigirCodigo !== false;
   const yaFirmo = r.firmantes.some(x => x.estado === 'FIRMADO' && !x.yo);
-  base(`<div class="fe-grid">
-      <div class="fe-izq"><div class="fe-intro"><b>Hola, ${esc(f.nombre)}.</b> Revisa el documento${yaFirmo ? ': ya tiene la firma de ' + esc(r.entidad) : ''}. Toca el recuadro rosado <b>Firma</b> para firmarlo.
-        <button class="btn btn-sec btn-peq" id="fe-ir" type="button" style="margin-left:8px">Ir a la firma</button></div>
-        ${iframeDoc(d.html, '78vh').replace('<iframe sandbox=""', '<iframe sandbox="allow-scripts" id="fe-marco"')}</div>
-      <aside class="fe-der"><h2 class="fe-der-tit">Opciones de firma</h2>
-        <div class="fe-sec"><div class="mini secundario">Configuración</div>
-          <button type="button" class="fe-config" id="fe-config" aria-label="Crear o cambiar mi firma"><span id="fe-config-vacia">Firma</span><img id="fe-firma-img" alt="Tu firma" hidden></button></div>
-        <div class="fe-sec"><div class="mini secundario">Opciones de validación</div>
-          <button class="btn btn-sec btn-bloque" id="fe-rechazar" type="button">↩ Rechazar documento</button>
-          <div style="margin-top:8px">${descargar}</div>
-          <p class="mini secundario" style="margin:10px 0 0"><button type="button" class="btn-texto" id="fe-aviso" style="padding:0">Aviso de privacidad</button></p></div>
-        <div class="fe-fin"><p class="mini" id="fe-faltan" style="margin:0 0 8px">1 campo por rellenar</p>
-          <button class="btn btn-dorado btn-bloque btn-grande" id="fe-firmar-ya" type="button" disabled>Firmar →</button></div>
-      </aside></div>`, 1180);
-
-  const marco = $('#fe-marco', main);
-  const aMarco = msg => { try { marco.contentWindow.postMessage(msg, '*'); } catch (e) {} };
-  let firmaPng = '';
-  const abrirCreador = () => modalCrearFirmaFE(f.nombre, png => {
-    firmaPng = png;
-    const im = $('#fe-firma-img', main); im.src = png; im.hidden = false; $('#fe-config-vacia', main).hidden = true;
-    $('#fe-faltan', main).textContent = 'Listo para firmar'; $('#fe-firmar-ya', main).disabled = false;
-    aMarco({fe: 'firma', img: png});
-  });
-  window.__feMsg = e => { if (marco && e.source === marco.contentWindow && e.data && e.data.fe === 'firmar') abrirCreador(); };
-  window.addEventListener('message', window.__feMsg);
-  $('#fe-config', main).addEventListener('click', abrirCreador);
-  $('#fe-ir', main).addEventListener('click', () => aMarco({fe: 'ir'}));
-  $('#fe-aviso', main).addEventListener('click', () => avisoPrivacidadFE(r));
-
-  $('#fe-firmar-ya', main).addEventListener('click', () => {
-    if (!firmaPng) { avisar('Primero crea tu firma tocando el recuadro Firma.', 'error'); return; }
-    const {caja, cerrar} = abrirModal(`<h2>Confirma y firma</h2>
-      <label class="fe-check"><input type="checkbox" name="c1"> <span>Acepto firmar electrónicamente este documento. Reconozco que mi firma electrónica tiene la misma validez que mi firma manuscrita (Ley 527 de 1999 y Decreto 2364 de 2012).</span></label>
-      <label class="fe-check"><input type="checkbox" name="c2"> <span>Autorizo el tratamiento de mis datos para esta firma según el aviso de privacidad (versión ${esc(r.politica)}).</span></label>
-      <label class="fe-check"><input type="checkbox" name="c3"> <span>Leí el documento ${esc(d.id)} versión ${esc(d.version)} (huella ${esc(String(d.hash).slice(0, 12))}…) y estoy de acuerdo con su contenido.</span></label>
-      ${f.requiereDocumento ? `<div class="campo" style="max-width:320px;margin-top:10px"><label for="fe-doc">Tu número de documento${f.docTipo ? ' (' + esc(f.docTipo) + ')' : ''}</label><input id="fe-doc" inputmode="numeric" autocomplete="off" maxlength="20"></div>` : ''}
-      ${exigeCodigo ? `<div class="fe-paso"><h3>Código de verificación</h3><p class="mini" style="margin:0 0 8px">Te enviaremos un código de 6 dígitos a <b>${esc(f.correo)}</b>.</p>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end"><button class="btn btn-sec" type="button" id="fe-codigo">Enviarme el código</button>
-          <div class="campo" style="width:200px"><label for="fe-otp">Código</label><input id="fe-otp" class="fe-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled></div></div></div>` : ''}
-      <div class="fe-acciones" style="justify-content:flex-end;margin-top:14px"><button class="btn btn-sec btn-peq" data-cerrar type="button">Volver</button><button class="btn btn-dorado" id="fe-enviar" type="button" ${exigeCodigo ? 'disabled' : ''}>Firmar y finalizar</button></div>`, {ancho: true});
-    const enviar = $('#fe-enviar', caja), otp = $('#fe-otp', caja);
-    const puede = () => { enviar.disabled = exigeCodigo && (!otp || otp.value.length !== 6); };
-    if (otp) otp.addEventListener('input', () => { otp.value = otp.value.replace(/\D/g, '').slice(0, 6); puede(); });
-    if (exigeCodigo) $('#fe-codigo', caja).addEventListener('click', async e => {
-      const b = e.currentTarget; bloquear(b, 'Enviando…');
-      try { await FirmasApi.llamar('firma_codigo', {id, token}, true); avisar('Código enviado a ' + f.correo + '. Revisa también la carpeta de spam.', 'ok', 8000); otp.disabled = false; otp.focus();
-        let s = 60; b.disabled = true; const t = setInterval(() => { s--; b.textContent = s > 0 ? `Reenviar en ${s} s` : 'Reenviar código'; if (s <= 0) { clearInterval(t); b.disabled = false; } }, 1000); b.textContent = 'Reenviar en 60 s'; }
-      catch (err) { desbloquear(b); avisar(err.message, 'error'); }
-    });
-    enviar.addEventListener('click', async () => {
-      if (!$('[name=c1]', caja).checked || !$('[name=c2]', caja).checked || !$('[name=c3]', caja).checked) { avisar('Marca las tres declaraciones para firmar.', 'error'); return; }
-      if (f.requiereDocumento && !$('#fe-doc', caja).value.trim()) { avisar('Escribe tu número de documento.', 'error'); return; }
-      bloquear(enviar, 'Registrando tu firma…');
-      try {
-        const res = await FirmasApi.llamar('firma_firmar', {id, token, codigo: exigeCodigo ? otp.value : '', hashVisto: d.hash, documento: f.requiereDocumento ? $('#fe-doc', caja).value : '',
-          consentimiento: {firmaElectronica: true, datos: true, contenido: true}, tipoFirma: 'TRAZO', firma: firmaPng, nombreEscrito: ''}, true);
-        cerrar(); pantallaFirmadoFE(main, {id, token, r, d, f, res, firmaPng});
-      } catch (err) { desbloquear(enviar); puede(); avisar(err.message, 'error', 8000); }
-    });
-  });
-  $('#fe-rechazar', main).addEventListener('click', () => {
+  /* PASO 1 · leer el documento (sin membrete) */
+  const paso1 = () => {
+    base(`<div class="fe-intro"><b>Hola, ${esc(f.nombre)}.</b> Lee el documento${yaFirmo ? ' (ya tiene la firma de ' + esc(r.entidad) + ')' : ''}. Cuando termines, pulsa <b>Siguiente</b> para firmar.</div>
+      ${iframeDoc(d.html, '74vh')}
+      <div class="fe-barra-firma"><div class="fe-acciones">${descargar}<button class="btn-texto" id="fe-rechazar" type="button">Rechazar</button></div>
+        <button class="btn btn-dorado btn-grande" id="fe-siguiente" type="button">Siguiente →</button></div>`);
+    $('#fe-siguiente', main).addEventListener('click', paso2);
+    $('#fe-rechazar', main).addEventListener('click', rechazar);
+    window.scrollTo(0, 0);
+  };
+  const rechazar = () => {
     const {caja, cerrar} = abrirModal(`<h2>Rechazar el documento</h2><p class="mini">Barakah recibirá tu motivo y podrá enviarte una versión corregida.</p>
       <div class="campo"><label for="fe-motivo">Motivo</label><textarea id="fe-motivo" maxlength="500"></textarea></div>
       <div class="fe-acciones" style="justify-content:flex-end;margin-top:14px"><button class="btn btn-sec btn-peq" data-cerrar type="button">Volver</button><button class="btn btn-peligro btn-peq" id="fe-ok" type="button">Rechazar</button></div>`);
     $('#fe-ok', caja).addEventListener('click', async e => { const b = e.currentTarget; bloquear(b, '…');
       try { await FirmasApi.llamar('firma_rechazar', {id, token, motivo: $('#fe-motivo', caja).value}, true); cerrar(); main.innerHTML = `<div class="contenedor vacio"><h1>Documento rechazado</h1><p>Informamos a ${esc(r.entidad)} tu motivo. Gracias.</p></div>`; }
       catch (err) { desbloquear(b); avisar(err.message, 'error'); } });
-  });
+  };
+  /* PASO 2 · escoger el tipo de firma y firmar */
+  const paso2 = () => {
+    main.innerHTML = `<div class="contenedor" style="max-width:720px"><div class="fe-cab"><p class="mini secundario" style="margin:0">${esc(r.entidad)} · NIT ${esc(r.nit)}</p>
+      <h1 style="font-size:clamp(1.4rem,4.5vw,2rem);margin:4px 0">Firma tu documento</h1>
+      <p class="mini" style="margin:0">${esc(d.titulo)} · ${esc(d.id)} · para <b>${esc(f.nombre)}</b></p></div>
+      <div class="tarjeta" style="margin-top:14px"><h3 style="margin:0 0 10px">Escoge cómo quieres firmar</h3><div id="fe-creador"></div></div>
+      <div class="tarjeta" style="margin-top:14px"><h3 style="margin:0 0 6px">Confirma</h3>
+      <label class="fe-check"><input type="checkbox" name="c1"> <span>Acepto firmar electrónicamente este documento. Reconozco que mi firma electrónica tiene la misma validez que mi firma manuscrita (Ley 527 de 1999 y Decreto 2364 de 2012).</span></label>
+      <label class="fe-check"><input type="checkbox" name="c2"> <span>Autorizo el tratamiento de mis datos para esta firma según el <button type="button" class="btn-texto" id="fe-aviso" style="padding:0">aviso de privacidad</button>.</span></label>
+      <label class="fe-check"><input type="checkbox" name="c3"> <span>Leí el documento ${esc(d.id)} versión ${esc(d.version)} (huella ${esc(String(d.hash).slice(0, 12))}…) y estoy de acuerdo con su contenido.</span></label>
+      ${f.requiereDocumento ? `<div class="campo" style="max-width:320px;margin-top:10px"><label for="fe-doc">Tu número de documento${f.docTipo ? ' (' + esc(f.docTipo) + ')' : ''}</label><input id="fe-doc" inputmode="numeric" autocomplete="off" maxlength="20"></div>` : ''}
+      ${exigeCodigo ? `<div class="fe-paso"><h3>Código de verificación</h3><p class="mini" style="margin:0 0 8px">Te enviaremos un código de 6 dígitos a <b>${esc(f.correo)}</b>.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end"><button class="btn btn-sec" type="button" id="fe-codigo">Enviarme el código</button>
+          <div class="campo" style="width:200px"><label for="fe-otp">Código</label><input id="fe-otp" class="fe-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled></div></div></div>` : ''}</div>
+      <div class="fe-barra-firma"><button class="btn-texto" id="fe-volver" type="button">← Volver al documento</button>
+        <button class="btn btn-dorado btn-grande" id="fe-enviar" type="button" ${exigeCodigo ? 'disabled' : ''}>Firmar</button></div></div>`;
+    window.scrollTo(0, 0);
+    const cr = creadorFirmaFE($('#fe-creador', main), {nombre: f.nombre});
+    const enviar = $('#fe-enviar', main), otp = $('#fe-otp', main), q = n => main.querySelector('[name=' + n + ']');
+    const puede = () => { enviar.disabled = exigeCodigo && (!otp || otp.value.length !== 6); };
+    $('#fe-volver', main).addEventListener('click', paso1);
+    $('#fe-aviso', main).addEventListener('click', () => avisoPrivacidadFE(r));
+    if (otp) otp.addEventListener('input', () => { otp.value = otp.value.replace(/\D/g, '').slice(0, 6); puede(); });
+    if (exigeCodigo) $('#fe-codigo', main).addEventListener('click', async e => {
+      const b = e.currentTarget; bloquear(b, 'Enviando…');
+      try { await FirmasApi.llamar('firma_codigo', {id, token}, true); avisar('Código enviado a ' + f.correo + '. Revisa también la carpeta de spam.', 'ok', 8000); otp.disabled = false; otp.focus();
+        let s = 60; b.disabled = true; const t = setInterval(() => { s--; b.textContent = s > 0 ? `Reenviar en ${s} s` : 'Reenviar código'; if (s <= 0) { clearInterval(t); b.disabled = false; } }, 1000); b.textContent = 'Reenviar en 60 s'; }
+      catch (err) { desbloquear(b); avisar(err.message, 'error'); }
+    });
+    enviar.addEventListener('click', async () => {
+      if (!cr.listo()) { avisar(cr.mensaje(), 'error'); return; }
+      const firmaPng = cr.png(); if (!firmaPng || firmaPng.length < 600) { avisar('No se pudo crear la firma. Intenta de nuevo.', 'error'); return; }
+      if (!q('c1').checked || !q('c2').checked || !q('c3').checked) { avisar('Marca las tres declaraciones para firmar.', 'error'); return; }
+      if (f.requiereDocumento && !$('#fe-doc', main).value.trim()) { avisar('Escribe tu número de documento.', 'error'); return; }
+      bloquear(enviar, 'Registrando tu firma…');
+      try {
+        const res = await FirmasApi.llamar('firma_firmar', {id, token, codigo: exigeCodigo ? otp.value : '', hashVisto: d.hash, documento: f.requiereDocumento ? $('#fe-doc', main).value : '',
+          consentimiento: {firmaElectronica: true, datos: true, contenido: true}, tipoFirma: 'TRAZO', firma: firmaPng, nombreEscrito: ''}, true);
+        avisar('Documento firmado con éxito, infinita gratitud por tus servicios', 'ok', 12000);
+        pantallaFirmadoFE(main, {id, token, r, d, f, res});
+      } catch (err) { desbloquear(enviar); puede(); avisar(err.message, 'error', 8000); }
+    });
+  };
+  paso1();
 }
-/* Pantalla final (como iLovePDF): "Has firmado correctamente", descargas y resumen. */
-function pantallaFirmadoFE(main, {id, token, r, d, f, res, firmaPng}) {
+/* Pantalla final: "Has firmado correctamente", descargas y resumen. */
+async function pantallaFirmadoFE(main, {id, token, r, d, f, res}) {
   const completo = !!res.completo;
-  main.innerHTML = `<div class="contenedor" style="max-width:900px;text-align:center"><h1 style="font-size:clamp(1.7rem,6vw,2.4rem);margin:28px 0 14px">Has firmado correctamente</h1>
+  /* Se vuelve a pedir el documento: ya firmado se muestra con membrete y con la firma puesta. */
+  let html = d.html; try { const n = await FirmasApi.llamar('firma_abrir', {id, token}, true); html = n.doc.html; } catch (e) {}
+  main.innerHTML = `<div class="contenedor" style="max-width:900px;text-align:center"><h1 style="font-size:clamp(1.7rem,6vw,2.4rem);margin:28px 0 8px">Has firmado correctamente</h1>
+    <p style="font-size:1.1rem;margin:0 0 16px">Documento firmado con éxito, infinita gratitud por tus servicios.</p>
     <button class="btn btn-dorado btn-grande" id="fe-dl" type="button">${completo ? 'Descargar documento firmado' : 'Descargar copia del documento'}</button>
     <p style="margin:18px 0 6px"><button class="btn-texto" id="fe-aud" type="button" style="text-decoration:underline">Descargar el registro de auditoría</button></p>
-    <p style="margin:10px 0 22px">${completo ? 'Todas las partes firmaron. También te enviamos por correo el PDF firmado con su certificado de finalización.' : 'Recibirás un correo electrónico con el documento firmado cuando firmen todas las partes.'}</p>
-    <div class="tarjeta fe-resumen"><div class="fe-mini">${iframeDoc(d.html, '360px').replace('<iframe sandbox=""', '<iframe sandbox="allow-scripts" id="fe-marco2"')}</div>
+    <p style="margin:10px 0 22px">${completo ? 'Te enviamos por correo el PDF firmado, con membrete y certificado de finalización. Barakah también recibió su copia.' : 'Recibirás un correo electrónico con el documento firmado cuando firmen todas las partes.'}</p>
+    <div class="tarjeta fe-resumen"><div class="fe-mini">${iframeDoc(html, '360px')}</div>
       <div style="text-align:left"><p style="margin:0 0 4px"><b>Tus datos:</b></p><p style="margin:0">${esc(f.nombre)}<br>${esc(f.correo)}<br><b>ID:</b> ${esc(f.id || '')}<br><b>Documento:</b> ${esc(d.titulo)} (${esc(d.id)})<br><b>Fecha:</b> ${esc(fechaHora(res.firmado))}<br><b>Estado:</b> Firmado</p></div></div></div>`;
   escalarMarcosFE(main); window.scrollTo(0, 0);
-  const m2 = $('#fe-marco2', main); if (m2) m2.addEventListener('load', () => { try { m2.contentWindow.postMessage({fe: 'firma', img: firmaPng}, '*'); m2.contentWindow.postMessage({fe: 'ir'}, '*'); } catch (e) {} });
-  const bajar = (sel, accion, texto) => { const b = $(sel, main); b.addEventListener('click', async () => { bloquear(b, 'Descargando…'); try { const p = await FirmasApi.llamar(accion, {id, token}, true); descargarBase64FE(p.base64, p.nombre); } catch (err) { avisar(err.message, 'error'); } desbloquear(b); }); };
+  const bajar = (sel, accion) => { const b = $(sel, main); b.addEventListener('click', async () => { bloquear(b, 'Descargando…'); try { const p = await FirmasApi.llamar(accion, {id, token}, true); descargarBase64FE(p.base64, p.nombre); } catch (err) { avisar(err.message, 'error'); } desbloquear(b); }); };
   bajar('#fe-dl', 'firma_pdf'); bajar('#fe-aud', 'firma_auditoria');
 }
 
