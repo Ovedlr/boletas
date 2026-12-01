@@ -434,6 +434,8 @@ async function feNuevo(caja) {
       <div class="campo"><label>Nombre completo</label><input data-k="nombre" maxlength="120" value="${esc(f.nombre || '')}"></div>
       <div class="campo"><label>Correo</label><input data-k="correo" type="email" maxlength="120" value="${esc(f.correo || '')}"></div>
       <div class="campo"><label>Celular (WhatsApp)</label><input data-k="celular" inputmode="tel" maxlength="15" value="${esc(f.celular || '')}"></div>
+      <div class="campo"><label>Medio de pago (opcional)</label><select data-k="medioPago">${[['CUENTA', 'Cuenta bancaria'], ['BREB', 'Llave Bre-B'], ['NEQUI', 'Nequi']].map(([v, t]) => `<option value="${v}" ${(f.medioPago || 'CUENTA') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="campo"><label>Cuenta, llave Bre-B o Nequi (opcional)</label><input data-k="numeroPago" maxlength="40" autocomplete="off" placeholder="Solo para pagarle; no sale en el PDF ni en los correos" value="${esc(f.numeroPago || '')}"></div>
       <div class="campo"><label>Rol</label><input data-k="rol" maxlength="80" placeholder="Contratista, Cliente…" value="${esc(f.rol || '')}"></div>
       <div class="fe-extra"><div class="campo"><label>N.º de documento (opcional)</label><input data-k="documento" maxlength="20" placeholder="${f.docUltimos ? 'Registrado ****' + esc(f.docUltimos) + ' (se conserva)' : 'Se pedirá al firmar'}"></div>
         <div class="campo"><label>Tipo</label><select data-k="docTipo">${['CC', 'CE', 'NIT', 'PA', 'TI', 'PPT'].map(t => `<option ${f.docTipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -783,6 +785,9 @@ async function vistaFirmar(main, id, token) {
       <h1 style="font-size:clamp(1.4rem,4.5vw,2rem);margin:4px 0">Firma tu documento</h1>
       <p class="mini" style="margin:0">${esc(d.titulo)} · ${esc(d.id)} · para <b>${esc(f.nombre)}</b></p></div>
       <div class="tarjeta" style="margin-top:14px"><h3 style="margin:0 0 10px">Escoge cómo quieres firmar</h3><div id="fe-creador"></div></div>
+      ${f.pagoNumero ? `<div class="tarjeta" style="margin-top:14px"><h3 style="margin:0 0 6px">Cuenta para tu pago</h3>
+        <p class="mini" style="margin:0 0 8px">${esc(f.pagoMedio === 'BREB' ? 'Llave Bre-B' : f.pagoMedio === 'NEQUI' ? 'Nequi' : 'Cuenta bancaria')}: <b>${esc(f.pagoNumero)}</b></p>
+        <label class="fe-check"><input type="checkbox" name="c4"> <span>Confirmo que esta cuenta es mía y que Barakah la usará solo para pagarme este servicio.</span></label></div>` : ''}
       <div class="tarjeta" style="margin-top:14px"><h3 style="margin:0 0 6px">Confirma</h3>
       <label class="fe-check"><input type="checkbox" name="c1"> <span>Acepto firmar electrónicamente este documento. Reconozco que mi firma electrónica tiene la misma validez que mi firma manuscrita (Ley 527 de 1999 y Decreto 2364 de 2012).</span></label>
       <label class="fe-check"><input type="checkbox" name="c2"> <span>Autorizo el tratamiento de mis datos para esta firma según el <button type="button" class="btn-texto" id="fe-aviso" style="padding:0">aviso de privacidad</button>.</span></label>
@@ -810,11 +815,12 @@ async function vistaFirmar(main, id, token) {
       if (!cr.listo()) { avisar(cr.mensaje(), 'error'); return; }
       const firmaPng = cr.png(); if (!firmaPng || firmaPng.length < 600) { avisar('No se pudo crear la firma. Intenta de nuevo.', 'error'); return; }
       if (!q('c1').checked || !q('c2').checked || !q('c3').checked) { avisar('Marca las tres declaraciones para firmar.', 'error'); return; }
+      if (f.pagoNumero && !q('c4').checked) { avisar('Confirma que la cuenta de pago es tuya.', 'error'); return; }
       if (f.requiereDocumento && !$('#fe-doc', main).value.trim()) { avisar('Escribe tu número de documento.', 'error'); return; }
       bloquear(enviar, 'Registrando tu firma…');
       try {
         const res = await FirmasApi.llamar('firma_firmar', {id, token, codigo: exigeCodigo ? otp.value : '', hashVisto: d.hash, documento: f.requiereDocumento ? $('#fe-doc', main).value : '',
-          consentimiento: {firmaElectronica: true, datos: true, contenido: true}, tipoFirma: 'TRAZO', firma: firmaPng, nombreEscrito: ''}, true);
+          consentimiento: {firmaElectronica: true, datos: true, contenido: true}, tipoFirma: 'TRAZO', firma: firmaPng, nombreEscrito: '', cuentaConfirmada: !!f.pagoNumero && q('c4').checked}, true);
         avisar('Documento firmado con éxito, infinita gratitud por tus servicios', 'ok', 12000);
         pantallaFirmadoFE(main, {id, token, r, d, f, res});
       } catch (err) { desbloquear(enviar); puede(); avisar(err.message, 'error', 8000); }
@@ -830,13 +836,12 @@ async function pantallaFirmadoFE(main, {id, token, r, d, f, res}) {
   main.innerHTML = `<div class="contenedor" style="max-width:900px;text-align:center"><h1 style="font-size:clamp(1.7rem,6vw,2.4rem);margin:28px 0 8px">Has firmado correctamente</h1>
     <p style="font-size:1.1rem;margin:0 0 16px">Documento firmado con éxito, infinita gratitud por tus servicios.</p>
     <button class="btn btn-dorado btn-grande" id="fe-dl" type="button">${completo ? 'Descargar documento firmado' : 'Descargar copia del documento'}</button>
-    <p style="margin:18px 0 6px"><button class="btn-texto" id="fe-aud" type="button" style="text-decoration:underline">Descargar el registro de auditoría</button></p>
-    <p style="margin:10px 0 22px">${completo ? 'Te enviamos por correo el PDF firmado, con membrete y certificado de finalización. Barakah también recibió su copia.' : 'Recibirás un correo electrónico con el documento firmado cuando firmen todas las partes.'}</p>
+        <p style="margin:10px 0 22px">${completo ? 'Te enviamos por correo una copia del documento firmado con membrete. Barakah también recibió su copia.' : 'Recibirás un correo electrónico con el documento firmado cuando firmen todas las partes.'}</p>
     <div class="tarjeta fe-resumen"><div class="fe-mini">${iframeDoc(html, '360px')}</div>
       <div style="text-align:left"><p style="margin:0 0 4px"><b>Tus datos:</b></p><p style="margin:0">${esc(f.nombre)}<br>${esc(f.correo)}<br><b>ID:</b> ${esc(f.id || '')}<br><b>Documento:</b> ${esc(d.titulo)} (${esc(d.id)})<br><b>Fecha:</b> ${esc(fechaHora(res.firmado))}<br><b>Estado:</b> Firmado</p></div></div></div>`;
   escalarMarcosFE(main); window.scrollTo(0, 0);
   const bajar = (sel, accion) => { const b = $(sel, main); b.addEventListener('click', async () => { bloquear(b, 'Descargando…'); try { const p = await FirmasApi.llamar(accion, {id, token}, true); descargarBase64FE(p.base64, p.nombre); } catch (err) { avisar(err.message, 'error'); } desbloquear(b); }); };
-  bajar('#fe-dl', 'firma_pdf'); bajar('#fe-aud', 'firma_auditoria');
+  bajar('#fe-dl', 'firma_pdf');
 }
 
 /* ==========================================================================
