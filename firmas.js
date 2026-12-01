@@ -55,7 +55,9 @@ const pesosFE = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CO');
   .fe-html{width:100%;min-height:320px;font:13px ui-monospace,Menlo,Consolas,monospace;border-radius:0 0 10px 10px;padding:12px}
   .fe-firmante{display:grid;gap:8px;grid-template-columns:60px 1.3fr 1.3fr 1fr 1fr;align-items:end;padding:10px;border:1px solid var(--borde);border-radius:var(--radio-sm);margin-bottom:8px}
   .fe-firmante .fe-extra{grid-column:1/-1;display:grid;gap:8px;grid-template-columns:1fr 1fr 1fr auto;align-items:end}
-  @media (max-width:760px){.fe-firmante,.fe-firmante .fe-extra{grid-template-columns:1fr}}
+  .fe-firmante .fe-pago{grid-column:1/-1;display:grid;gap:8px;grid-template-columns:minmax(170px,240px) minmax(0,1fr);align-items:end}
+  .fe-firmante .fe-pago input{min-width:0;width:100%}
+  @media (max-width:760px){.fe-firmante,.fe-firmante .fe-extra,.fe-firmante .fe-pago{grid-template-columns:1fr}}
   .fe-barras{display:grid;gap:8px}.fe-barras div{display:grid;grid-template-columns:150px 1fr 60px;gap:10px;align-items:center;font-size:.86rem}
   .fe-barras i{display:block;height:14px;border-radius:7px;background:var(--color-principal);min-width:2px}
   .fe-acciones{display:flex;flex-wrap:wrap;gap:8px}
@@ -434,9 +436,9 @@ async function feNuevo(caja) {
       <div class="campo"><label>Nombre completo</label><input data-k="nombre" maxlength="120" value="${esc(f.nombre || '')}"></div>
       <div class="campo"><label>Correo</label><input data-k="correo" type="email" maxlength="120" value="${esc(f.correo || '')}"></div>
       <div class="campo"><label>Celular (WhatsApp)</label><input data-k="celular" inputmode="tel" maxlength="15" value="${esc(f.celular || '')}"></div>
-      <div class="campo"><label>Medio de pago (opcional)</label><select data-k="medioPago">${[['CUENTA', 'Cuenta bancaria'], ['BREB', 'Llave Bre-B'], ['NEQUI', 'Nequi']].map(([v, t]) => `<option value="${v}" ${(f.medioPago || 'CUENTA') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-      <div class="campo"><label>Cuenta, llave Bre-B o Nequi (opcional)</label><input data-k="numeroPago" maxlength="40" autocomplete="off" placeholder="Solo para pagarle; no sale en el PDF ni en los correos" value="${esc(f.numeroPago || '')}"></div>
       <div class="campo"><label>Rol</label><input data-k="rol" maxlength="80" placeholder="Contratista, Cliente…" value="${esc(f.rol || '')}"></div>
+      <div class="fe-pago"><div class="campo"><label>Medio de pago (opcional)</label><select data-k="medioPago">${[['CUENTA', 'Cuenta bancaria'], ['BREB', 'Llave Bre-B'], ['NEQUI', 'Nequi']].map(([v, t]) => `<option value="${v}" ${(f.medioPago || 'CUENTA') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="campo"><label>Cuenta, llave Bre-B o Nequi</label><input data-k="numeroPago" maxlength="40" autocomplete="off" placeholder="Solo para pagarle; no sale en el PDF ni en los correos" value="${esc(f.numeroPago || '')}"></div></div>
       <div class="fe-extra"><div class="campo"><label>N.º de documento (opcional)</label><input data-k="documento" maxlength="20" placeholder="${f.docUltimos ? 'Registrado ****' + esc(f.docUltimos) + ' (se conserva)' : 'Se pedirá al firmar'}"></div>
         <div class="campo"><label>Tipo</label><select data-k="docTipo">${['CC', 'CE', 'NIT', 'PA', 'TI', 'PPT'].map(t => `<option ${f.docTipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <div class="campo"><label>En representación de (opcional)</label><input data-k="representaA" maxlength="150" placeholder="Empresa, entidad o menor de edad" value="${esc(f.representaA || '')}"></div>
