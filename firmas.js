@@ -80,9 +80,12 @@ const FirmasApi = {
     if (!FIRMAS_CONFIG.API_URL) throw new Error('El servidor de firmas aún no está instalado.');
     const cliente = {agente: navigator.userAgent, zona: (Intl.DateTimeFormat().resolvedOptions().timeZone || ''), pantalla: screen.width + 'x' + screen.height, ip: conIp ? await ipPublicaFE() : ''};
     let r;
-    try { r = await fetch(FIRMAS_CONFIG.API_URL, {method: 'POST', body: JSON.stringify(Object.assign({accion, cliente}, datos))}); }
-    catch (e) { throw new Error('No hay conexión con el servidor de firmas. Intenta de nuevo.'); }
-    let j; try { j = await r.json(); } catch (e) { throw new Error('El servidor de firmas respondió de forma inesperada.'); }
+    /* Límite de espera y sin cookies de Google: evita que el panel quede en "Cargando…" sin fin si la petición se cuelga. */
+    const ctl = new AbortController(); const limite = setTimeout(() => ctl.abort(), FIRMAS_CONFIG.TIEMPO_LIMITE_MS || 45000);
+    try { r = await fetch(FIRMAS_CONFIG.API_URL, {method: 'POST', credentials: 'omit', signal: ctl.signal, body: JSON.stringify(Object.assign({accion, cliente}, datos))}); }
+    catch (e) { clearTimeout(limite); throw new Error(e && e.name === 'AbortError' ? 'El servidor de firmas tardó demasiado en responder. Pulsa de nuevo la pestaña; si se repite, espera un minuto e intenta otra vez.' : 'No hay conexión con el servidor de firmas. Intenta de nuevo.'); }
+    let j; try { j = await r.json(); } catch (e) { clearTimeout(limite); throw new Error('El servidor de firmas respondió de forma inesperada.'); }
+    clearTimeout(limite);
     if (!j.ok) { const err = new Error(j.error || 'Ocurrió un error.'); err.codigo = j.codigo; throw err; }
     return j.data;
   },
