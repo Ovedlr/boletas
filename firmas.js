@@ -108,6 +108,22 @@ const waUrlFE = (celular, texto) => `https://wa.me/${celular || ''}?text=${encod
    ========================================================================== */
 SECCIONES_ADMIN.firmas = {titulo: 'Firma electrónica', pestanas: [['fdocs', 'Documentos'], ['fnuevo', 'Nuevo documento'], ['fplantillas', 'Plantillas'], ['fcobros', 'Cuentas por cobrar'], ['fanalitica', 'Analítica'], ['fajustes', 'Membrete y ajustes']]};
 
+/* Precalentamiento: Apps Script tarda varios segundos en responder la primera vez tras un rato sin uso (arranque en frío y
+   verificación de la sesión). Al abrir el panel, en cualquier sección, se hace una consulta silenciosa de solo lectura para
+   que la sección Firma electrónica ya esté lista cuando se entre a ella. */
+let feCalentado = false;
+function precalentarFirmas() {
+  if (feCalentado || !FIRMAS_CONFIG.API_URL) return;
+  let token = ''; try { token = Sesion.token(); } catch (e) {}
+  if (!token) return;
+  feCalentado = true;
+  FirmasApi.admin('config').catch(() => { feCalentado = false; });
+}
+try {
+  const pintarAdminOriginal = pintarAdmin;
+  pintarAdmin = async function () { setTimeout(precalentarFirmas, 300); return pintarAdminOriginal.apply(this, arguments); };
+} catch (e) { /* si el panel cambia, el precalentamiento simplemente no se activa */ }
+
 const FirmasPanel = {
   async pintar(caja, pestana) {
     if (!FIRMAS_CONFIG.API_URL) { caja.innerHTML = instruccionesInstalacionFE(); return; }
