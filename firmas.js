@@ -75,23 +75,41 @@ async function ipPublicaFE() {
   } catch (e) { FE.ip = ''; }
   return FE.ip;
 }
+/* Consultas de solo lectura: se pueden repetir sin riesgo. Las demás acciones (guardar, enviar, firmar…) se intentan una sola vez. */
+const FE_LECTURAS = new Set(['fadmin_resumen', 'fadmin_config', 'fadmin_plantillas', 'fadmin_documentos', 'fadmin_documento', 'fadmin_cobros', 'fadmin_analitica', 'fadmin_vista_previa', 'fadmin_auditoria_verificar']);
 const FirmasApi = {
+  cola: Promise.resolve(),
+  /* Un intento: sin cookies de Google y con límite de espera (si se cuelga, se aborta). */
+  async intento(accion, datos, cliente, limiteMs) {
+    const ctl = new AbortController(); const reloj = setTimeout(() => ctl.abort(), limiteMs);
+    try {
+      let r;
+      try { r = await fetch(FIRMAS_CONFIG.API_URL, {method: 'POST', credentials: 'omit', signal: ctl.signal, body: JSON.stringify(Object.assign({accion, cliente}, datos))}); }
+      catch (e) { const err = new Error(e && e.name === 'AbortError' ? 'El servidor de firmas tardó demasiado en responder. Pulsa de nuevo la pestaña; si se repite, espera un minuto e intenta otra vez.' : 'No hay conexión con el servidor de firmas. Intenta de nuevo.'); err.reintentable = true; throw err; }
+      let j; try { j = await r.json(); } catch (e) { const err = new Error('El servidor de firmas respondió de forma inesperada.'); err.reintentable = true; throw err; }
+      if (!j.ok) { const err = new Error(j.error || 'Ocurrió un error.'); err.codigo = j.codigo; throw err; }
+      return j.data;
+    } finally { clearTimeout(reloj); }
+  },
   async llamar(accion, datos = {}, conIp = false) {
     if (!FIRMAS_CONFIG.API_URL) throw new Error('El servidor de firmas aún no está instalado.');
     const cliente = {agente: navigator.userAgent, zona: (Intl.DateTimeFormat().resolvedOptions().timeZone || ''), pantalla: screen.width + 'x' + screen.height, ip: conIp ? await ipPublicaFE() : ''};
-    let r;
-    /* Límite de espera y sin cookies de Google: evita que el panel quede en "Cargando…" sin fin si la petición se cuelga. */
-    const ctl = new AbortController(); const limite = setTimeout(() => ctl.abort(), FIRMAS_CONFIG.TIEMPO_LIMITE_MS || 45000);
-    try { r = await fetch(FIRMAS_CONFIG.API_URL, {method: 'POST', credentials: 'omit', signal: ctl.signal, body: JSON.stringify(Object.assign({accion, cliente}, datos))}); }
-    catch (e) { clearTimeout(limite); throw new Error(e && e.name === 'AbortError' ? 'El servidor de firmas tardó demasiado en responder. Pulsa de nuevo la pestaña; si se repite, espera un minuto e intenta otra vez.' : 'No hay conexión con el servidor de firmas. Intenta de nuevo.'); }
-    let j; try { j = await r.json(); } catch (e) { clearTimeout(limite); throw new Error('El servidor de firmas respondió de forma inesperada.'); }
-    clearTimeout(limite);
-    if (!j.ok) { const err = new Error(j.error || 'Ocurrió un error.'); err.codigo = j.codigo; throw err; }
-    return j.data;
+    /* Las consultas normalmente responden en 2 a 5 s. Si una se cuelga (pasa a veces con Apps Script), se repite pronto en lugar de esperar 45 s. */
+    const lectura = FE_LECTURAS.has(accion), intentos = lectura ? 3 : 1, limite = lectura ? 15000 : (FIRMAS_CONFIG.TIEMPO_LIMITE_MS || 45000);
+    for (let i = 1; ; i++) {
+      try { return await this.intento(accion, datos, cliente, limite); }
+      catch (err) { if (!err.reintentable || i >= intentos) throw err; }
+    }
   },
-  async admin(accion, datos = {}) {
-    try { return await this.llamar('fadmin_' + accion, Object.assign({token: Sesion.token()}, datos)); }
-    catch (err) { if (err.codigo === 'SESION') { Sesion.salir(); avisar('La sesión venció. Ingresa de nuevo.', 'error'); enrutar(); } throw err; }
+  /* Panel: de una en una, para no saturar el arranque en frío de Apps Script con peticiones simultáneas. */
+  admin(accion, datos = {}) {
+    const ejecutar = async () => {
+      try { return await this.llamar('fadmin_' + accion, Object.assign({token: Sesion.token()}, datos)); }
+      catch (err) { if (err.codigo === 'SESION') { Sesion.salir(); avisar('La sesión venció. Ingresa de nuevo.', 'error'); enrutar(); } throw err; }
+    };
+    const p = this.cola.then(ejecutar, ejecutar);
+    this.cola = p.catch(() => {});
+    return p;
   }
 };
 function descargarBase64FE(b64, nombre, tipo) {
