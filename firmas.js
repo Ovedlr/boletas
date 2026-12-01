@@ -31,7 +31,7 @@ const pesosFE = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CO');
   .fe-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
   .fe-kpi{background:var(--fondo-elevado);border:1px solid var(--borde);border-radius:var(--radio-sm);padding:14px}
   .fe-kpi b{display:block;font-size:1.5rem;color:var(--color-brillo)}.fe-kpi span{font-size:.82rem;color:var(--texto-sec)}
-  .fe-doc-marco{background:#fff;border-radius:12px;overflow:hidden;border:1px solid var(--borde)}
+  .fe-doc-marco{background:#e9e6ec;border-radius:12px;overflow:hidden;border:1px solid var(--borde)}
   .fe-doc-marco iframe{width:100%;height:68vh;min-height:420px;border:0;display:block;background:#fff}
   .fe-pad{width:100%;height:190px;background:#fff;border-radius:10px;touch-action:none;cursor:crosshair;display:block}
   .fe-escrita{font-family:'Brush Script MT','Segoe Script','Lucida Handwriting',cursive;font-style:italic;font-size:2.3rem;color:#1b1b6b;background:#fff;border-radius:10px;padding:14px 18px;min-height:86px;overflow:hidden;white-space:nowrap}
@@ -59,7 +59,13 @@ const pesosFE = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CO');
   .fe-barras{display:grid;gap:8px}.fe-barras div{display:grid;grid-template-columns:150px 1fr 60px;gap:10px;align-items:center;font-size:.86rem}
   .fe-barras i{display:block;height:14px;border-radius:7px;background:var(--color-principal);min-width:2px}
   .fe-acciones{display:flex;flex-wrap:wrap;gap:8px}
-  .fe-ok{font-size:3rem;line-height:1;color:var(--exito)}`;
+  .fe-ok{font-size:3rem;line-height:1;color:var(--exito)}
+  .fe-intro{background:rgba(250,186,47,.1);border:1px solid rgba(250,186,47,.35);border-radius:12px;padding:12px 16px;margin:0 0 14px;line-height:1.5}
+  .fe-barra-firma{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;background:#301638;border-top:1px solid var(--borde-fuerte);padding:12px 4px;margin-top:16px}
+  .fe-barra-firma .btn-grande{font-size:1.05rem;padding:13px 26px}
+  .fe-colores{display:flex;gap:10px;align-items:center;margin:0 0 10px}.fe-colores button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}.fe-colores button[aria-pressed="true"]{border-color:#fff;box-shadow:0 0 0 2px var(--color-principal)}
+  .fe-firma-vista{background:#fff;border-radius:10px;padding:10px;text-align:center}.fe-firma-vista img{max-width:100%;max-height:110px;display:inline-block}
+  .fe-subir{border:2px dashed var(--borde-fuerte);border-radius:12px;padding:22px;text-align:center}`;
   document.head.appendChild(s);
 })();
 
@@ -118,9 +124,23 @@ function descargarBase64FE(b64, nombre, tipo) {
   const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-const iframeDoc = (html, alto) => `<div class="fe-doc-marco"><iframe sandbox="" title="Documento" ${alto ? `style="height:${alto}"` : ''} srcdoc="${esc(html)}"></iframe></div>`;
+const iframeDoc = (html, alto) => `<div class="fe-doc-marco" data-alto="${alto || '68vh'}"><iframe sandbox="" title="Documento" ${alto ? `style="height:${alto}"` : ''} srcdoc="${esc(html)}"></iframe></div>`;
+/* La hoja carta mide unos 816 px: en pantallas angostas se reduce para verla completa, sin desplazarse hacia los lados. */
+function escalarMarcosFE(raiz) {
+  const W = 816;
+  $$('.fe-doc-marco', raiz).forEach(marco => {
+    const fr = $('iframe', marco); if (!fr) return;
+    const alto = marco.dataset.alto || '68vh'; const H = /vh$/.test(alto) ? Math.max(420, window.innerHeight * parseFloat(alto) / 100) : parseFloat(alto) || 520;
+    const ancho = marco.clientWidth; if (!ancho) return;
+    if (ancho >= W) { fr.style.cssText = `height:${H}px`; marco.style.height = ''; return; }
+    const k = ancho / W;
+    fr.style.cssText = `width:${W}px;height:${Math.round(H / k)}px;transform:scale(${k});transform-origin:0 0`; marco.style.height = Math.round(H) + 'px';
+  });
+}
+window.addEventListener('resize', () => { if (document.querySelector('.fe-doc-marco')) escalarMarcosFE(document); });
 function vistaPreviaModal(html, titulo) {
-  abrirModal(`<h2>${esc(titulo || 'Vista previa')}</h2>${iframeDoc(html, '65vh')}<div style="margin-top:14px;text-align:right"><button class="btn btn-sec btn-peq" data-cerrar type="button">Cerrar</button></div>`, {ancho: true});
+  const {caja} = abrirModal(`<h2>${esc(titulo || 'Vista previa')}</h2>${iframeDoc(html, '65vh')}<div style="margin-top:14px;text-align:right"><button class="btn btn-sec btn-peq" data-cerrar type="button">Cerrar</button></div>`, {ancho: true});
+  escalarMarcosFE(caja);
 }
 const waUrlFE = (celular, texto) => `https://wa.me/${celular || ''}?text=${encodeURIComponent(texto)}`;
 
@@ -351,7 +371,8 @@ async function feNuevo(caja) {
         <label class="fe-check"><input type="checkbox" id="fe-cobro" ${d && /^s/i.test(d.generaCobro) ? 'checked' : ''}> Al firmarse, registrar el valor en cuentas por cobrar (las cuentas de cobro lo hacen siempre)</label>
         <div class="campo"><label for="fe-nota">Nota interna (no aparece en el documento)</label><input id="fe-nota" maxlength="1000" value="${esc(d ? d.nota : '')}"></div></div>
       <div class="tarjeta form-grid"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center"><h3 style="margin:0">3. Firmantes</h3>
-          <div class="fe-acciones"><button class="btn btn-sec btn-peq" id="fe-rep" type="button">+ Representante de Barakah</button><button class="btn btn-sec btn-peq" id="fe-mas" type="button">+ Firmante</button></div></div>
+          <div class="fe-acciones"><button class="btn btn-sec btn-peq" id="fe-rep" type="button" title="La representante firmaría con un enlace, como cualquier otro firmante">+ Representante (por enlace)</button><button class="btn btn-sec btn-peq" id="fe-mas" type="button">+ Firmante</button></div></div>
+        <label class="fe-check" style="margin:0"><input type="checkbox" id="fe-firmarep" ${cfg.firmaRepresentanteId ? (d ? (d.datos && d.datos._firmaRep === 'SI' ? 'checked' : '') : 'checked') : 'disabled'}> <span>Aplicar automáticamente la firma de la representante legal${cfg.representante ? ' (' + esc(cfg.representante) + ')' : ''} al enviar. ${cfg.firmaRepresentanteId ? 'Los firmantes verán el documento ya firmado por ella.' : '<b>Primero carga su firma en Membrete y ajustes.</b>'}</span></label>
         <p class="mini secundario" style="margin:0">El correo es obligatorio: allí llega el código de verificación. Si escribes el número de documento, se le pedirá al firmar (se guarda solo como huella cifrada y los 4 últimos dígitos). Para un menor de edad, firma su acudiente indicando “en representación de”.</p>
         <div id="fe-firmantes"></div></div>
       <div class="tarjeta form-grid"><h3 style="margin:0">4. Texto del documento</h3><p class="mini secundario" style="margin:0">Las variables entre {{llaves}} se reemplazan con los datos del paso 1 al enviar. Filtros: {{valor|pesos}}, {{valor|letras}}, {{fecha_inicio|fecha}}.</p><div id="fe-editor"></div></div>
@@ -412,7 +433,7 @@ async function feNuevo(caja) {
     if (ed) firmantes.forEach((f, i) => { const prev = ed.firmantes[i]; if (prev && !f.documento && prev.docUltimos && prev.correo === f.correo) f.mantenerDocumento = true; });
     return {faltan, datos: {id: d ? d.id : undefined, titulo: $('#fe-titulo', caja).value, tipo: $('#fe-tipo', caja).value, plantillaId: $('#fe-plantilla', caja).value, cuerpo: editor.html(), datos: datosForm,
       cliente: $('#fe-cliente', caja).value, valor: $('#fe-valor', caja).value, fechaVencimiento: $('#fe-vence', caja).value, fechaPago: $('#fe-pago', caja).value,
-      referenciaExterna: $('#fe-ref', caja).value, generaCobro: $('#fe-cobro', caja).checked, modo: $('#fe-modo', caja).value, nota: $('#fe-nota', caja).value, firmantes}};
+      referenciaExterna: $('#fe-ref', caja).value, generaCobro: $('#fe-cobro', caja).checked, firmaRepresentante: $('#fe-firmarep', caja).checked, modo: $('#fe-modo', caja).value, nota: $('#fe-nota', caja).value, firmantes}};
   };
   $('#fe-previa', caja).addEventListener('click', async e => {
     const b = e.currentTarget; const r = recoger(); bloquear(b, 'Generando…');
@@ -555,21 +576,37 @@ async function feAjustes(caja) {
   const rej = 'style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))"';
   caja.innerHTML = `<div class="tarjeta form-grid"><h3 style="margin:0">Membrete oficial</h3>
       <div ${rej}>${campo('entidad', 'Nombre de uso público')}${campo('razonSocial', 'Razón social registrada', '', 'Úsela en documentos que exijan la razón social legal.')}${campo('nit', 'NIT')}${campo('direccion', 'Dirección')}
-        ${campo('telefono', 'Teléfono')}${campo('correo', 'Correo')}${campo('web', 'Sitio web')}${campo('ciudad', 'Ciudad de firma')}${campo('representante', 'Representante legal')}${campo('representanteDocumento', 'Documento del representante')}</div>
+        ${campo('telefono', 'Teléfono')}${campo('correo', 'Correo')}${campo('web', 'Sitio web')}${campo('ciudad', 'Ciudad de firma')}${campo('representante', 'Representante legal')}${campo('representanteDocumento', 'Documento del representante')}${campo('redes', 'Redes sociales del pie', '', 'Ej.: @barakah.co')}${campo('telefonoPie', 'Teléfono del pie del membrete', '', 'Administrativo: +57 3003220443')}</div>
       <div ${rej}>${campo('logoUrl', 'Logo (URL https o enlace de Drive)', '', 'PNG o JPG de menos de 70 KB.')}
         <div class="campo"><label for="cf-colorPrimario">Color principal</label><input id="cf-colorPrimario" type="color" data-cf="colorPrimario" value="${esc(c.colorPrimario)}" style="padding:4px;height:48px"></div>
         <div class="campo"><label for="cf-colorAcento">Color de acento</label><input id="cf-colorAcento" type="color" data-cf="colorAcento" value="${esc(c.colorAcento)}" style="padding:4px;height:48px"></div></div>
-      ${campo('pie', 'Pie de página')}
       <h3 style="margin:10px 0 0">Funcionamiento</h3>
       <div ${rej}>${campo('correoAdmin', 'Correo que recibe avisos y resúmenes', 'type="email"')}${campo('diasEnlace', 'Días de vigencia del enlace', 'inputmode="numeric"')}${campo('diasRecordatorio', 'Recordar cada (días)', 'inputmode="numeric"')}
         ${campo('maxRecordatorios', 'Máximo de recordatorios', 'inputmode="numeric"')}${campo('reservaCorreos', 'Correos diarios reservados para la boletería', 'inputmode="numeric"', 'Gmail gratuito permite unos 100 al día en total.')}
-        ${campo('alertasVencimiento', 'Alertas de vencimiento (días antes)', '', 'Ej.: 30,15,7,1')}${campo('notificarFirmas', 'Avisar cada firma parcial (SÍ/NO)')}${campo('retencionAnios', 'Años de conservación de evidencias')}
+        ${campo('alertasVencimiento', 'Alertas de vencimiento (días antes)', '', 'Ej.: 30,15,7,1')}${campo('notificarFirmas', 'Avisar cada firma parcial (SÍ/NO)')}${campo('exigirCodigo', 'Pedir código al correo para firmar (SÍ/NO)', '', 'SÍ es más seguro: confirma que el firmante controla ese correo.')}${campo('retencionAnios', 'Años de conservación de evidencias')}
         ${campo('tsaUrl', 'Servidor de sello de tiempo (RFC 3161)')}${campo('sitio', 'Dirección de la página de firma')}</div>
       <div class="fe-acciones" style="justify-content:flex-end"><button class="btn btn-sec" id="cf-previa" type="button">Ver membrete</button><button class="btn btn-dorado" id="cf-guardar" type="button">Guardar</button></div></div>
+    <div class="tarjeta" style="margin-top:16px" id="cf-firmarep"><h3 style="margin-top:0">Firma de la representante legal</h3>
+      <p class="mini secundario" style="margin:0 0 10px">Se carga una sola vez y se coloca sola en los documentos que lo indiquen al enviarlos. Queda registrado en la auditoría y en el certificado de cada documento. Úsala solo con autorización de la representante.</p>
+      <div id="cf-rep-actual"></div><div id="cf-rep-creador" style="margin-top:12px"></div>
+      <div class="fe-acciones" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-sec btn-peq" id="cf-rep-quitar" type="button" hidden>Quitar firma</button><button class="btn btn-dorado btn-peq" id="cf-rep-guardar" type="button">Guardar firma</button></div></div>
     <div class="tarjeta" style="margin-top:16px"><h3 style="margin-top:0">Comprobaciones de seguridad</h3>
       <div class="fe-acciones"><button class="btn btn-sec btn-peq" id="cf-tsa" type="button">Probar sello de tiempo</button><button class="btn btn-sec btn-peq" id="cf-cadena" type="button">Verificar integridad del registro de auditoría</button>
         <a class="btn btn-sec btn-peq" href="#/verificar-firma" target="_blank" rel="noopener">Página pública de verificación</a></div><p class="mini" id="cf-res" style="margin-bottom:0"></p></div>`;
   const leerCfg = () => { const o = {}; $$('[data-cf]', caja).forEach(i => { o[i.dataset.cf] = i.value.trim(); }); return o; };
+  /* Firma de la representante legal */
+  const creadorRep = creadorFirmaFE($('#cf-rep-creador', caja), {escribir: false});
+  const pintarRep = async () => {
+    const r = await FirmasApi.admin('firma_rep');
+    $('#cf-rep-actual', caja).innerHTML = r.existe ? `<p class="mini" style="margin:0 0 6px">Firma cargada actualmente:</p><div class="fe-firma-vista"><img src="${esc(r.imagen)}" alt="Firma de la representante legal"></div>` : '<p class="mini secundario" style="margin:0">Todavía no hay una firma cargada.</p>';
+    $('#cf-rep-quitar', caja).hidden = !r.existe;
+  };
+  pintarRep().catch(() => {});
+  $('#cf-rep-guardar', caja).addEventListener('click', async e => { const b = e.currentTarget;
+    if (!creadorRep.listo()) { avisar(creadorRep.mensaje(), 'error'); return; }
+    bloquear(b, 'Guardando…'); try { await FirmasApi.admin('firma_rep_guardar', {imagen: creadorRep.png()}); avisar('Firma de la representante guardada.', 'ok'); FirmasApi.memoria.clear(); await pintarRep(); } catch (err) { avisar(err.message, 'error'); } desbloquear(b); });
+  $('#cf-rep-quitar', caja).addEventListener('click', async e => { const b = e.currentTarget; if (!confirm('¿Quitar la firma de la representante? Los documentos nuevos ya no la llevarán.')) return;
+    bloquear(b, '…'); try { await FirmasApi.admin('firma_rep_guardar', {imagen: ''}); FirmasApi.memoria.clear(); await pintarRep(); avisar('Firma eliminada.', 'ok'); } catch (err) { avisar(err.message, 'error'); } desbloquear(b); });
   $('#cf-guardar', caja).addEventListener('click', async e => { const b = e.currentTarget; bloquear(b, 'Guardando…'); try { await FirmasApi.admin('config_guardar', {config: leerCfg()}); avisar('Ajustes guardados. Se aplican a los documentos que se envíen desde ahora.', 'ok'); } catch (err) { avisar(err.message, 'error'); } desbloquear(b); });
   $('#cf-previa', caja).addEventListener('click', async e => { const b = e.currentTarget; bloquear(b, '…'); try { await FirmasApi.admin('config_guardar', {config: leerCfg()}); const v = await FirmasApi.admin('vista_previa', {titulo: 'Ejemplo de membrete', cuerpo: '<p>Así se verá el encabezado y el pie de los contratos y cuentas de cobro de {{entidad}}.</p>', datos: {}}); vistaPreviaModal(v.html, 'Membrete'); } catch (err) { avisar(err.message, 'error'); } desbloquear(b); });
   $('#cf-tsa', caja).addEventListener('click', async e => { const b = e.currentTarget; bloquear(b, 'Probando…'); try { const r = await FirmasApi.admin('probar_tsa'); $('#cf-res', caja).textContent = r.ok ? '✓ Sello de tiempo obtenido: ' + fechaHora(r.hora) + ' · ' + r.tsa : '✗ ' + r.error; } catch (err) { avisar(err.message, 'error'); } desbloquear(b); });
@@ -591,9 +628,9 @@ function avisoPrivacidadFE(r) {
     <p class="secundario">Versión ${esc(r.politica)}.</p></div><div style="text-align:right"><button class="btn btn-sec btn-peq" data-cerrar type="button">Cerrar</button></div>`, {ancho: true});
 }
 function padFirmaFE(canvas) {
-  const ctx = canvas.getContext('2d'); let dibujando = false, puntos = 0, ult = null;
+  const ctx = canvas.getContext('2d'); let dibujando = false, puntos = 0, ult = null, tinta = '#1b1b6b';
   const ajustar = () => { const r = canvas.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1); canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1b1b6b'; puntos = 0; };
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = tinta; puntos = 0; };
   const pos = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   canvas.addEventListener('pointerdown', e => { e.preventDefault(); dibujando = true; ult = pos(e); canvas.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.arc(ult[0], ult[1], 1.2, 0, 7); ctx.fillStyle = '#1b1b6b'; ctx.fill(); });
   canvas.addEventListener('pointermove', e => { if (!dibujando) return; const p = pos(e); ctx.beginPath(); ctx.moveTo(ult[0], ult[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); ult = p; puntos++; });
@@ -601,8 +638,64 @@ function padFirmaFE(canvas) {
   ajustar();
   let ancho = window.innerWidth;
   window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - ancho) > 40 && document.body.contains(canvas)) { ancho = window.innerWidth; ajustar(); avisar('La pantalla cambió de tamaño: dibuja tu firma de nuevo.', 'info'); } });
-  return {vacio: () => puntos < 12, limpiar: () => { ctx.clearRect(0, 0, canvas.width, canvas.height); puntos = 0; }, png: () => canvas.toDataURL('image/png')};
+  return {color: c => { tinta = c; ctx.strokeStyle = c; }, vacio: () => puntos < 12, limpiar: () => { ctx.clearRect(0, 0, canvas.width, canvas.height); puntos = 0; }, png: () => canvas.toDataURL('image/png')};
 }
+
+/* Creador de firma (como iLovePDF): dibujar, escribir el nombre o subir una imagen, con color. Devuelve {listo(), png()}. */
+function creadorFirmaFE(cont, {nombre = '', escribir = true} = {}) {
+  const COLORES = [['#111111', 'Negro'], ['#1b1b6b', 'Azul'], ['#0b6b2f', 'Verde']];
+  let modo = 'dibujar', color = '#1b1b6b', imgSubida = null;
+  cont.innerHTML = `<div class="fe-seg" role="group" aria-label="Forma de crear la firma"><button type="button" data-m="dibujar" aria-pressed="true">Dibujar</button>${escribir ? '<button type="button" data-m="escribir" aria-pressed="false">Escribir</button>' : ''}<button type="button" data-m="subir" aria-pressed="false">Subir imagen</button></div>
+    <div class="fe-colores" role="group" aria-label="Color de la firma"><span class="mini secundario">Color</span>${COLORES.map(([c, t]) => `<button type="button" data-c="${c}" aria-label="${t}" title="${t}" style="background:${c}" aria-pressed="${c === color}"></button>`).join('')}</div>
+    <div data-p="dibujar"><canvas class="fe-pad" aria-label="Recuadro para dibujar la firma con el dedo o el mouse"></canvas>
+      <div style="display:flex;justify-content:space-between;margin-top:6px"><span class="mini secundario">Firma con el dedo o con el mouse.</span><button class="btn-texto" type="button" data-limpiar>Borrar</button></div></div>
+    ${escribir ? `<div data-p="escribir" hidden><div class="campo"><label>Tu nombre</label><input data-nombre maxlength="60" value="${esc(nombre)}" autocomplete="name"></div><div class="fe-escrita" data-muestra style="color:${color}">${esc(nombre)}</div></div>` : ''}
+    <div data-p="subir" hidden><div class="fe-subir"><p class="mini" style="margin:0 0 10px">Sube una foto o imagen de tu firma (PNG o JPG). Mejor si está sobre papel blanco.</p><input type="file" data-archivo accept="image/png,image/jpeg,image/webp"></div>
+      <div class="fe-firma-vista" data-vista hidden style="margin-top:10px"><img alt="Vista de la firma subida"></div></div>`;
+  const pad = padFirmaFE($('canvas', cont));
+  const panel = n => $('[data-p="' + n + '"]', cont);
+  $$('[data-m]', cont).forEach(b => b.addEventListener('click', () => {
+    modo = b.dataset.m; $$('[data-m]', cont).forEach(x => x.setAttribute('aria-pressed', x === b));
+    ['dibujar', 'escribir', 'subir'].forEach(n => { const e = panel(n); if (e) e.hidden = n !== modo; });
+  }));
+  $$('[data-c]', cont).forEach(b => b.addEventListener('click', () => {
+    color = b.dataset.c; $$('[data-c]', cont).forEach(x => x.setAttribute('aria-pressed', x === b)); pad.color(color);
+    const m = $('[data-muestra]', cont); if (m) m.style.color = color;
+  }));
+  pad.color(color);
+  $('[data-limpiar]', cont).addEventListener('click', () => pad.limpiar());
+  const inpNombre = $('[data-nombre]', cont);
+  if (inpNombre) inpNombre.addEventListener('input', () => { $('[data-muestra]', cont).textContent = inpNombre.value; });
+  /* Imagen subida: se reduce, se pasa a PNG y el fondo claro se vuelve transparente. */
+  $('[data-archivo]', cont).addEventListener('change', e => {
+    const arch = e.target.files && e.target.files[0]; if (!arch) return;
+    if (arch.size > 8 * 1024 * 1024) { avisar('La imagen es demasiado grande (máximo 8 MB).', 'error'); return; }
+    const lector = new FileReader();
+    lector.onload = () => { const im = new Image(); im.onload = () => {
+      const esc2 = Math.min(1, 560 / im.width, 200 / im.height), w = Math.max(1, Math.round(im.width * esc2)), h = Math.max(1, Math.round(im.height * esc2));
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c2 = cv.getContext('2d'); c2.drawImage(im, 0, 0, w, h);
+      const dat = c2.getImageData(0, 0, w, h), px = dat.data;
+      for (let i = 0; i < px.length; i += 4) { const claro = Math.min(px[i], px[i + 1], px[i + 2]); if (claro > 225) px[i + 3] = 0; else if (claro > 170) px[i + 3] = Math.round(px[i + 3] * (225 - claro) / 55); }
+      c2.putImageData(dat, 0, 0); imgSubida = cv.toDataURL('image/png');
+      const v = $('[data-vista]', cont); v.hidden = false; $('img', v).src = imgSubida;
+    }; im.onerror = () => avisar('No se pudo leer esa imagen. Prueba con otra.', 'error'); im.src = lector.result; };
+    lector.readAsDataURL(arch);
+  });
+  const escrita = () => {
+    const t = (inpNombre ? inpNombre.value : '').trim(); if (t.length < 2) return '';
+    const cv = document.createElement('canvas'); cv.width = 600; cv.height = 180; const c2 = cv.getContext('2d');
+    let px = 84; const fam = "'Segoe Script','Brush Script MT','Lucida Handwriting','Snell Roundhand',cursive";
+    do { c2.font = 'italic ' + px + 'px ' + fam; px -= 4; } while (c2.measureText(t).width > 560 && px > 20);
+    c2.fillStyle = color; c2.textBaseline = 'middle'; c2.fillText(t, 20, 92); return cv.toDataURL('image/png');
+  };
+  return {
+    listo: () => modo === 'dibujar' ? !pad.vacio() : modo === 'escribir' ? !!escrita() : !!imgSubida,
+    png: () => modo === 'dibujar' ? pad.png() : modo === 'escribir' ? escrita() : imgSubida,
+    modo: () => modo,
+    mensaje: () => modo === 'dibujar' ? 'Dibuja tu firma en el recuadro.' : modo === 'escribir' ? 'Escribe tu nombre para crear la firma.' : 'Sube una imagen de tu firma.'
+  };
+}
+
 async function vistaFirmar(main, id, token) {
   document.title = 'Firma electrónica · ' + CONFIG.NOMBRE_CORTO;
   if (!FIRMAS_CONFIG.API_URL) { main.innerHTML = `<div class="contenedor vacio"><h1>Firma electrónica</h1><p>El servicio de firma aún no está disponible.</p></div>`; return; }
@@ -617,6 +710,7 @@ async function vistaFirmar(main, id, token) {
   const descargar = `<button class="btn btn-sec btn-peq" id="fe-descargar" type="button">Descargar PDF</button>`;
   const base = (contenido) => {
     main.innerHTML = `<div class="contenedor" style="max-width:900px">${cabecera}${contenido}</div>`;
+    escalarMarcosFE(main);
     const bd = $('#fe-descargar', main);
     if (bd) bd.addEventListener('click', async () => { bloquear(bd, 'Descargando…'); try { const p = await FirmasApi.llamar('firma_pdf', {id, token}, true); descargarBase64FE(p.base64, p.nombre); } catch (err) { avisar(err.message, 'error'); } desbloquear(bd); });
   };
@@ -625,43 +719,47 @@ async function vistaFirmar(main, id, token) {
     <div style="margin-top:16px">${iframeDoc(d.html)}</div>`);
   if (!r.turno) return base(`<div class="nota">Este documento se firma en orden y aún no es tu turno. Te avisaremos por correo cuando puedas firmar.</div><div style="margin-top:16px">${iframeDoc(d.html)}</div>`);
 
-  base(`<div class="fe-acciones" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0;font-size:1.2rem">1. Lee el documento</h2>${descargar}</div>
-    ${iframeDoc(d.html)}
-    <form class="tarjeta" id="fe-firmar" style="margin-top:18px" novalidate>
-      <div class="fe-paso"><h3>2. Declaraciones</h3>
-        <label class="fe-check"><input type="checkbox" name="c1"> <span>Acepto firmar electrónicamente este documento. Reconozco que mi firma electrónica tiene la misma validez que mi firma manuscrita (Ley 527 de 1999 y Decreto 2364 de 2012) y que el enlace y el código que recibo son personales.</span></label>
-        <label class="fe-check"><input type="checkbox" name="c2"> <span>Autorizo el tratamiento de mis datos para esta firma según el <button type="button" class="btn-texto" id="fe-aviso" style="padding:0">aviso de privacidad</button>.</span></label>
-        <label class="fe-check"><input type="checkbox" name="c3"> <span>Leí el documento ${esc(d.id)} versión ${esc(d.version)} (huella ${esc(String(d.hash).slice(0, 12))}…) y estoy de acuerdo con su contenido.</span></label></div>
-      <div class="fe-paso"><h3>3. Tu firma</h3>
-        <div class="fe-seg" role="group" aria-label="Forma de firmar"><button type="button" data-modo="TRAZO" aria-pressed="true">Dibujar</button><button type="button" data-modo="ESCRITA" aria-pressed="false">Escribir mi nombre</button></div>
-        <div id="fe-modo-trazo"><canvas class="fe-pad" id="fe-pad" aria-label="Recuadro para dibujar la firma con el dedo o el mouse"></canvas>
-          <div style="display:flex;justify-content:space-between;margin-top:6px"><span class="mini secundario">Firma con el dedo o con el mouse.</span><button class="btn-texto" type="button" id="fe-limpiar">Borrar</button></div></div>
-        <div id="fe-modo-escrita" hidden><div class="campo"><label for="fe-nombre">Nombre completo</label><input id="fe-nombre" maxlength="120" value="${esc(f.nombre)}" autocomplete="name"></div>
-          <div class="fe-escrita" id="fe-muestra" aria-hidden="true">${esc(f.nombre)}</div></div></div>
-      <div class="fe-paso"><h3>4. Verifica tu identidad</h3>
-        ${f.requiereDocumento ? `<div class="campo" style="max-width:320px"><label for="fe-doc">Tu número de documento${f.docTipo ? ' (' + esc(f.docTipo) + ')' : ''}</label><input id="fe-doc" inputmode="numeric" autocomplete="off" maxlength="20"></div>` : ''}
-        <p class="mini">Te enviaremos un código de 6 dígitos a <b>${esc(f.correo)}</b>.</p>
+  const exigeCodigo = r.exigirCodigo !== false;
+  base(`<div class="fe-intro"><b>Hola, ${esc(f.nombre)}.</b> Revisa el documento${r.firmantes.some(x => x.estado === 'FIRMADO' && !x.yo) ? ': ya tiene la firma de ' + esc(r.entidad) : ''}. Si estás de acuerdo, pulsa <b>Firmar documento</b>.</div>
+    ${iframeDoc(d.html, '74vh')}
+    <div id="fe-firmada" class="tarjeta" style="margin-top:16px" hidden><h3 style="margin:0 0 8px">Tu firma</h3><div class="fe-firma-vista"><img id="fe-firma-img" alt="Tu firma"></div>
+      <p class="mini secundario" style="margin:8px 0 0">Se colocará al final del documento, junto a tu nombre, <b>${esc(f.nombre)}</b>.</p></div>
+    <form class="tarjeta" id="fe-firmar" style="margin-top:16px" novalidate hidden>
+      <h3 style="margin:0 0 6px">Confirma y firma</h3>
+      <label class="fe-check"><input type="checkbox" name="c1"> <span>Acepto firmar electrónicamente este documento. Reconozco que mi firma electrónica tiene la misma validez que mi firma manuscrita (Ley 527 de 1999 y Decreto 2364 de 2012).</span></label>
+      <label class="fe-check"><input type="checkbox" name="c2"> <span>Autorizo el tratamiento de mis datos para esta firma según el <button type="button" class="btn-texto" id="fe-aviso" style="padding:0">aviso de privacidad</button>.</span></label>
+      <label class="fe-check"><input type="checkbox" name="c3"> <span>Leí el documento ${esc(d.id)} versión ${esc(d.version)} (huella ${esc(String(d.hash).slice(0, 12))}…) y estoy de acuerdo con su contenido.</span></label>
+      ${f.requiereDocumento ? `<div class="campo" style="max-width:320px;margin-top:10px"><label for="fe-doc">Tu número de documento${f.docTipo ? ' (' + esc(f.docTipo) + ')' : ''}</label><input id="fe-doc" inputmode="numeric" autocomplete="off" maxlength="20"></div>` : ''}
+      ${exigeCodigo ? `<div class="fe-paso"><h3>Código de verificación</h3><p class="mini" style="margin:0 0 8px">Te enviaremos un código de 6 dígitos a <b>${esc(f.correo)}</b>.</p>
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end"><button class="btn btn-sec" type="button" id="fe-codigo">Enviarme el código</button>
-          <div class="campo" style="width:200px"><label for="fe-otp">Código</label><input id="fe-otp" class="fe-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled></div></div></div>
-      <button class="btn btn-dorado btn-bloque" type="submit" id="fe-enviar" disabled>Firmar documento</button>
-      <p class="mini secundario" style="text-align:center;margin:12px 0 0">¿No estás de acuerdo? <button type="button" class="btn-texto" id="fe-rechazar">Rechazar el documento</button></p></form>`);
+          <div class="campo" style="width:200px"><label for="fe-otp">Código</label><input id="fe-otp" class="fe-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled></div></div></div>` : ''}
+      <button class="btn btn-dorado btn-bloque" type="submit" id="fe-enviar" ${exigeCodigo ? 'disabled' : ''}>Firmar y finalizar</button></form>
+    <div class="fe-barra-firma"><div class="fe-acciones">${descargar}<button class="btn-texto" id="fe-rechazar" type="button">Rechazar</button></div>
+      <button class="btn btn-dorado btn-grande" id="fe-abrir-firma" type="button">Firmar documento</button></div>`);
 
-  const form = $('#fe-firmar', main);
-  let modo = 'TRAZO';
-  const pad = padFirmaFE($('#fe-pad', main));
-  $('#fe-limpiar', main).addEventListener('click', () => pad.limpiar());
+  const form = $('#fe-firmar', main), enviar = $('#fe-enviar', main), otp = $('#fe-otp', main);
+  let firmaPng = '';
+  const puedeEnviar = () => { enviar.disabled = !firmaPng || (exigeCodigo && (!otp || otp.value.length !== 6)); };
   $('#fe-aviso', main).addEventListener('click', () => avisoPrivacidadFE(r));
-  $$('[data-modo]', main).forEach(b => b.addEventListener('click', () => {
-    modo = b.dataset.modo; $$('[data-modo]', main).forEach(x => x.setAttribute('aria-pressed', x === b));
-    $('#fe-modo-trazo', main).hidden = modo !== 'TRAZO'; $('#fe-modo-escrita', main).hidden = modo !== 'ESCRITA';
-  }));
-  $('#fe-nombre', main).addEventListener('input', e => { $('#fe-muestra', main).textContent = e.target.value; });
-  const otp = $('#fe-otp', main), enviar = $('#fe-enviar', main);
-  otp.addEventListener('input', () => { otp.value = otp.value.replace(/\D/g, '').slice(0, 6); enviar.disabled = otp.value.length !== 6; });
-  $('#fe-codigo', main).addEventListener('click', async e => {
+  $('#fe-abrir-firma', main).addEventListener('click', () => {
+    const {caja, cerrar} = abrirModal(`<h2>Crea tu firma</h2><div id="fe-creador"></div>
+      <div class="fe-acciones" style="justify-content:flex-end;margin-top:14px"><button class="btn btn-sec btn-peq" data-cerrar type="button">Cancelar</button><button class="btn btn-dorado" id="fe-aplicar" type="button">Aplicar firma</button></div>`, {ancho: true});
+    const cr = creadorFirmaFE($('#fe-creador', caja), {nombre: f.nombre});
+    $('#fe-aplicar', caja).addEventListener('click', () => {
+      if (!cr.listo()) { avisar(cr.mensaje(), 'error'); return; }
+      firmaPng = cr.png();
+      if (!firmaPng || firmaPng.length < 600) { avisar('No se pudo crear la firma. Intenta de nuevo.', 'error'); firmaPng = ''; return; }
+      cerrar();
+      $('#fe-firma-img', main).src = firmaPng; $('#fe-firmada', main).hidden = false; form.hidden = false;
+      $('#fe-abrir-firma', main).textContent = 'Cambiar firma'; $('#fe-abrir-firma', main).classList.replace('btn-dorado', 'btn-sec');
+      puedeEnviar(); form.scrollIntoView({behavior: 'smooth', block: 'start'});
+    });
+  });
+  if (otp) otp.addEventListener('input', () => { otp.value = otp.value.replace(/\D/g, '').slice(0, 6); puedeEnviar(); });
+  if (exigeCodigo) $('#fe-codigo', main).addEventListener('click', async e => {
     const b = e.currentTarget; bloquear(b, 'Enviando…');
-    try { const c = await FirmasApi.llamar('firma_codigo', {id, token}, true); avisar('Código enviado a ' + c.correo + '. Revisa también la carpeta de spam.', 'ok', 8000); otp.disabled = false; otp.focus();
-      let s = 60; b.disabled = true; const t = setInterval(() => { s--; b.textContent = s > 0 ? `Reenviar en ${s} s` : 'Reenviar código'; if (s <= 0) { clearInterval(t); b.disabled = false; } }, 1000); temporizadores.push(t); }
+    try { await FirmasApi.llamar('firma_codigo', {id, token}, true); avisar('Código enviado a ' + f.correo + '. Revisa también la carpeta de spam.', 'ok', 8000); otp.disabled = false; otp.focus();
+      let s = 60; b.disabled = true; const t = setInterval(() => { s--; b.textContent = s > 0 ? `Reenviar en ${s} s` : 'Reenviar código'; if (s <= 0) { clearInterval(t); b.disabled = false; } }, 1000); b.textContent = 'Reenviar en 60 s'; }
     catch (err) { desbloquear(b); avisar(err.message, 'error'); }
   });
   $('#fe-rechazar', main).addEventListener('click', () => {
@@ -674,14 +772,13 @@ async function vistaFirmar(main, id, token) {
   });
   form.addEventListener('submit', async e => {
     e.preventDefault();
+    if (!firmaPng) { avisar('Primero crea tu firma con el botón Firmar documento.', 'error'); return; }
     if (!form.c1.checked || !form.c2.checked || !form.c3.checked) { avisar('Marca las tres declaraciones para firmar.', 'error'); return; }
-    if (modo === 'TRAZO' && pad.vacio()) { avisar('Dibuja tu firma en el recuadro blanco.', 'error'); return; }
-    if (modo === 'ESCRITA' && $('#fe-nombre', main).value.trim().length < 3) { avisar('Escribe tu nombre completo.', 'error'); return; }
     if (f.requiereDocumento && !$('#fe-doc', main).value.trim()) { avisar('Escribe tu número de documento.', 'error'); return; }
     bloquear(enviar, 'Registrando tu firma…');
     try {
-      const res = await FirmasApi.llamar('firma_firmar', {id, token, codigo: otp.value, hashVisto: d.hash, documento: f.requiereDocumento ? $('#fe-doc', main).value : '',
-        consentimiento: {firmaElectronica: true, datos: true, contenido: true}, tipoFirma: modo, firma: modo === 'TRAZO' ? pad.png() : '', nombreEscrito: modo === 'ESCRITA' ? $('#fe-nombre', main).value : ''}, true);
+      const res = await FirmasApi.llamar('firma_firmar', {id, token, codigo: exigeCodigo ? otp.value : '', hashVisto: d.hash, documento: f.requiereDocumento ? $('#fe-doc', main).value : '',
+        consentimiento: {firmaElectronica: true, datos: true, contenido: true}, tipoFirma: 'TRAZO', firma: firmaPng, nombreEscrito: ''}, true);
       main.innerHTML = `<div class="contenedor" style="max-width:640px"><div class="tarjeta" style="text-align:center;margin-top:30px"><div class="fe-ok">✓</div><h1 style="font-size:1.7rem">Firma registrada</h1>
         <p>Firmaste <b>${esc(d.titulo)}</b> (${esc(d.id)}) el ${esc(fechaHora(res.firmado))}.</p>
         <p class="mini">${res.completo ? 'Todas las partes firmaron. Te enviamos por correo el PDF firmado con su certificado de finalización.' : 'Cuando firmen todas las partes recibirás por correo el PDF firmado.'}</p>
@@ -689,7 +786,7 @@ async function vistaFirmar(main, id, token) {
       const b2 = $('#fe-descargar2', main);
       b2.addEventListener('click', async () => { bloquear(b2, 'Descargando…'); try { const p = await FirmasApi.llamar('firma_pdf', {id, token}, true); descargarBase64FE(p.base64, p.nombre); } catch (err) { avisar(err.message, 'error'); } desbloquear(b2); });
       window.scrollTo(0, 0);
-    } catch (err) { desbloquear(enviar); enviar.disabled = otp.value.length !== 6; avisar(err.message, 'error', 8000); }
+    } catch (err) { desbloquear(enviar); puedeEnviar(); avisar(err.message, 'error', 8000); }
   });
 }
 
