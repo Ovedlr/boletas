@@ -42,7 +42,7 @@ function rpEventosBarra(caja) {
 async function adminRadioEncabezado(caja) {
   const d = await rpCargar(true);
   const base = (d.encabezado && d.encabezado.diapositivas && d.encabezado.diapositivas.length) ? d.encabezado : (RP.sitio.carrusel || {diapositivas: []});
-  const lista = (base.diapositivas || []).map(x => ({titulo: x.titulo || '', texto: x.texto || '', imagen: rpAbs(x.imagen), alt: x.alt || '', boton: x.boton || '', accion: x.accion === 'vivo' ? 'vivo' : '', enlace: x.enlace || '', modo: x.modo === 'completa' ? 'completa' : 'lado'}));
+  const lista = (base.diapositivas || []).map(x => ({titulo: x.titulo || '', texto: x.texto || '', imagen: rpAbs(x.imagen), alt: x.alt || '', boton: x.boton || '', accion: x.accion === 'vivo' ? 'vivo' : '', enlace: x.enlace || '', modo: x.modo === 'completa' ? 'completa' : 'lado', mostrarBoton: x.mostrarBoton !== false}));
   caja.innerHTML = rpBarra(d, `Carrusel de la portada de <a href="${esc(RADIO.pagina)}" target="_blank" rel="noopener">radio.albarakah.com.co</a>. De 1 a 5 diapositivas. Elige el diseño de cada diapositiva: «Foto a un lado» (la imagen se ve completa sobre un fondo difuminado; 1600 × 900 px) o «Imagen completa» (la imagen cubre todo el espacio y el texto va encima; recomendado 2400 × 1000 px, con lo importante al centro). Sin imagen se usa el logo.`) +
     `<form id="rp-enc" novalidate><div id="rp-dias" style="display:grid;gap:12px"></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:12px">
@@ -50,7 +50,7 @@ async function adminRadioEncabezado(caja) {
         <div class="campo" style="margin:0"><label for="rp-int">Segundos por diapositiva</label><input id="rp-int" type="number" min="3" max="15" value="${esc(base.intervaloSegundos || 6)}" style="width:90px"></div></div>
       <div class="acciones" style="justify-content:flex-start;margin-top:14px"><button class="btn" type="submit" id="rp-enc-ok">Publicar encabezado</button></div></form>`;
   rpEventosBarra(caja);
-  const leer = () => $$('[data-dia]', caja).forEach(art => { const k = +art.dataset.dia; ['titulo', 'texto', 'boton', 'enlace', 'alt', 'accion', 'modo'].forEach(c => { lista[k][c] = $(`[data-c="${c}"]`, art).value; }); });
+  const leer = () => $$('[data-dia]', caja).forEach(art => { const k = +art.dataset.dia; ['titulo', 'texto', 'boton', 'enlace', 'alt', 'accion', 'modo'].forEach(c => { lista[k][c] = $(`[data-c="${c}"]`, art).value; }); lista[k].mostrarBoton = $(`[data-c="mostrarBoton"]`, art).value !== 'no'; });
   const pintar = () => {
     $('#rp-dias').innerHTML = lista.map((x, k) => `<article class="tarjeta" data-dia="${k}" style="margin:0;display:grid;gap:10px;grid-template-columns:minmax(160px,240px) 1fr">
         <div style="display:grid;gap:8px;align-content:start">
@@ -63,13 +63,14 @@ async function adminRadioEncabezado(caja) {
           <div class="campo" style="margin:0"><label class="mini">Texto del botón</label><input data-c="boton" maxlength="40" value="${esc(x.boton)}" placeholder="Escuchar en vivo" aria-label="Botón de la diapositiva ${k + 1}"></div>
           <div class="campo" style="margin:0"><label class="mini">El botón…</label><select data-c="accion" aria-label="Acción del botón ${k + 1}"><option value="vivo" ${x.accion === 'vivo' ? 'selected' : ''}>Pone la radio en vivo</option><option value="" ${x.accion !== 'vivo' ? 'selected' : ''}>Abre un enlace</option></select></div>
           <div class="campo" style="margin:0"><label class="mini">Enlace (si abre un enlace)</label><input data-c="enlace" maxlength="300" value="${esc(x.enlace)}" placeholder="/dedicatorias/ o https://…" aria-label="Enlace del botón ${k + 1}"></div>
+          <div class="campo" style="margin:0"><label class="mini">Botón</label><select data-c="mostrarBoton" aria-label="Mostrar botón en la diapositiva ${k + 1}"><option value="si" ${x.mostrarBoton !== false ? 'selected' : ''}>Mostrar botón</option><option value="no" ${x.mostrarBoton === false ? 'selected' : ''}>Sin botón</option></select></div>
           <div class="campo" style="margin:0"><label class="mini">Diseño</label><select data-c="modo" aria-label="Diseño de la diapositiva ${k + 1}"><option value="lado" ${x.modo !== 'completa' ? 'selected' : ''}>Foto a un lado</option><option value="completa" ${x.modo === 'completa' ? 'selected' : ''}>Imagen completa con texto encima</option></select></div>
           <div class="campo" style="margin:0"><label class="mini">Descripción de la imagen (personas ciegas)</label><input data-c="alt" maxlength="160" value="${esc(x.alt)}" aria-label="Descripción de la imagen ${k + 1}"></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1"><button class="btn btn-sec btn-peq" type="button" data-mover="-1" data-k="${k}" ${k ? '' : 'disabled'}>↑ Subir</button><button class="btn btn-sec btn-peq" type="button" data-mover="1" data-k="${k}" ${k < lista.length - 1 ? '' : 'disabled'}>↓ Bajar</button><button class="btn btn-peligro btn-peq" type="button" data-quitar="${k}">Quitar</button></div></div></article>`).join('')
       || '<div class="nota">Aún no hay diapositivas. Agrega la primera.</div>';
     $('#rp-add').style.display = lista.length >= 5 ? 'none' : '';
   };
-  $('#rp-add').addEventListener('click', () => { leer(); lista.push({titulo: '', texto: '', imagen: '', alt: '', boton: 'Escuchar en vivo', accion: 'vivo', enlace: '', modo: 'lado'}); pintar(); });
+  $('#rp-add').addEventListener('click', () => { leer(); lista.push({titulo: '', texto: '', imagen: '', alt: '', boton: 'Escuchar en vivo', accion: 'vivo', enlace: '', modo: 'lado', mostrarBoton: true}); pintar(); });
   $('#rp-dias').addEventListener('click', ev => {
     const q = ev.target.closest('[data-quitar]'), m = ev.target.closest('[data-mover]'), s = ev.target.closest('[data-sinimg]'); if (!q && !m && !s) return; leer();
     if (q) lista.splice(+q.dataset.quitar, 1);
@@ -86,7 +87,7 @@ async function adminRadioEncabezado(caja) {
   $('#rp-enc').addEventListener('submit', async ev => {
     ev.preventDefault(); leer();
     if (!lista.length || lista.some(x => !x.titulo.trim())) { avisar('Cada diapositiva necesita un título.', 'error'); return; }
-    if (lista.some(x => x.accion !== 'vivo' && !/^(https:\/\/|\/|#)/.test(x.enlace.trim()))) { avisar('Si el botón abre un enlace, escribe uno que empiece por https:// o por / (página de la radio).', 'error', 8000); return; }
+    if (lista.some(x => x.mostrarBoton && x.accion !== 'vivo' && !/^(https:\/\/|\/|#)/.test(x.enlace.trim()))) { avisar('Si el botón abre un enlace, escribe uno que empiece por https:// o por / (página de la radio).', 'error', 8000); return; }
     const b = $('#rp-enc-ok'); bloquear(b, 'Publicando…');
     try { rpRespuesta(await llamarAdmin('radioGuardarEncabezado', {encabezado: {intervaloSegundos: +$('#rp-int').value || 6, diapositivas: lista}})); }
     catch (err) { avisar(err.message, 'error', 8000); }
