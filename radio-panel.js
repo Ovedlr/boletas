@@ -43,7 +43,7 @@ async function adminRadioEncabezado(caja) {
   const d = await rpCargar(true);
   const base = (d.encabezado && d.encabezado.diapositivas && d.encabezado.diapositivas.length) ? d.encabezado : (RP.sitio.carrusel || {diapositivas: []});
   const lista = (base.diapositivas || []).map(x => ({titulo: x.titulo || '', texto: x.texto || '', imagen: rpAbs(x.imagen), alt: x.alt || '', boton: x.boton || '', accion: x.accion === 'vivo' ? 'vivo' : '', enlace: x.enlace || '', modo: x.modo === 'completa' ? 'completa' : 'lado', mostrarBoton: x.mostrarBoton !== false}));
-  caja.innerHTML = rpBarra(d, `Carrusel de la portada de <a href="${esc(RADIO.pagina)}" target="_blank" rel="noopener">radio.albarakah.com.co</a>. De 1 a 5 diapositivas. Elige el diseño de cada diapositiva: «Foto a un lado» (la imagen se ve completa sobre un fondo difuminado; 1600 × 900 px) o «Imagen completa» (la imagen cubre todo el espacio y el texto va encima; recomendado 2400 × 1000 px, con lo importante al centro). Sin imagen se usa el logo.`) +
+  caja.innerHTML = rpBarra(d, `Carrusel de la portada de <a href="${esc(RADIO.pagina)}" target="_blank" rel="noopener">radio.albarakah.com.co</a>. De 1 a 7 diapositivas. Elige el diseño de cada diapositiva: «Foto a un lado» (la imagen se ve completa sobre un fondo difuminado; 1600 × 900 px) o «Imagen completa» (la imagen cubre todo el espacio y el texto va encima; recomendado 2400 × 1000 px, con lo importante al centro). Sin imagen se usa el logo.`) +
     `<form id="rp-enc" novalidate><div id="rp-dias" style="display:grid;gap:12px"></div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:12px">
         <button class="btn btn-sec btn-peq" type="button" id="rp-add">+ Agregar diapositiva</button>
@@ -68,7 +68,7 @@ async function adminRadioEncabezado(caja) {
           <div class="campo" style="margin:0"><label class="mini">Descripción de la imagen (personas ciegas)</label><input data-c="alt" maxlength="160" value="${esc(x.alt)}" aria-label="Descripción de la imagen ${k + 1}"></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1"><button class="btn btn-sec btn-peq" type="button" data-mover="-1" data-k="${k}" ${k ? '' : 'disabled'}>↑ Subir</button><button class="btn btn-sec btn-peq" type="button" data-mover="1" data-k="${k}" ${k < lista.length - 1 ? '' : 'disabled'}>↓ Bajar</button><button class="btn btn-peligro btn-peq" type="button" data-quitar="${k}">Quitar</button></div></div></article>`).join('')
       || '<div class="nota">Aún no hay diapositivas. Agrega la primera.</div>';
-    $('#rp-add').style.display = lista.length >= 5 ? 'none' : '';
+    $('#rp-add').style.display = lista.length >= 7 ? 'none' : '';
   };
   $('#rp-add').addEventListener('click', () => { leer(); lista.push({titulo: '', texto: '', imagen: '', alt: '', boton: 'Escuchar en vivo', accion: 'vivo', enlace: '', modo: 'lado', mostrarBoton: true}); pintar(); });
   $('#rp-dias').addEventListener('click', ev => {
