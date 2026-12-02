@@ -1929,7 +1929,7 @@ const SECCIONES_ADMIN = {
   eventos: {titulo: 'Boletería y eventos', pestanas: [['eventos', 'Eventos: flyer, información y aforo'], ['ventas', 'Ventas y pagos'], ['ingreso', 'Control de ingreso'], ['contactos', 'Contactos'], ['mensajes', 'Mensajes'], ['datos', 'Base de datos (Excel)']]},
   inscripciones: {titulo: 'Inscripciones a clases', pestanas: [['inscripciones', 'Clases regulares'], ['semillas', 'Semillas en Movimiento']]},
   web: {titulo: 'Página web', pestanas: [['comentarios', 'Comentarios y reseñas'], ['blog', 'Blog'], ['encabezado', 'Encabezado'], ['eventospasados', 'Eventos pasados']]},
-  emisora: {titulo: 'Barakah Radio', pestanas: [['emisora', 'Panel de la emisora'], ['transmitir', 'Transmitir en vivo (RadioBOSS)']]},
+  emisora: {titulo: 'Barakah Radio', pestanas: [['emisora', 'Panel de la emisora'], ['radioencabezado', 'Encabezado'], ['radioprogramacion', 'Programación'], ['radiopodcasts', 'Podcasts y directos'], ['radionoticias', 'Noticias'], ['radiodedicatorias', 'Dedicatorias'], ['transmitir', 'Transmitir en vivo (RadioBOSS)']]},
   cues: {titulo: 'Cues · Estudio', pestanas: [['cuesvideos', 'Videos de estudio'], ['cuesestudiantes', 'Estudiantes'], ['cuesrevision', 'Revisión de entregas']]},
   artistas: {titulo: 'Portal de artistas', pestanas: [['artistas', 'Artistas registrados'], ['artsolicitudes', 'Solicitudes y pagos'], ['artpipeline', 'Pipeline de ventas'], ['artseguridad', 'Seguridad']]}
 };
@@ -1960,7 +1960,7 @@ async function vistaAdmin(main) {
   await pintarAdmin();
 }
 function irPestana(k, editar) {
-  if (ADMIN.pestana !== k) { INS.filtro = ''; INS.estado = ''; WEB.editar = undefined; WEB.galeria = undefined; }
+  if (ADMIN.pestana !== k) { INS.filtro = ''; INS.estado = ''; WEB.editar = undefined; WEB.galeria = undefined; if (typeof RP !== "undefined") { RP.editarEp = undefined; RP.editarNt = undefined; } }
   ADMIN.pestana = k; ADMIN.editar = editar || null;
   $$('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === k));
   pintarAdmin();
@@ -1993,7 +1993,7 @@ async function pintarAdmin() {
     if (ADMIN.seccion === 'cues') { await ({cuesvideos: adminCuesVideos, cuesestudiantes: adminCuesEstudiantes, cuesrevision: adminCuesRevision}[ADMIN.pestana] || adminCuesVideos)(caja); return; }
     if (ADMIN.seccion === 'artistas') { await ({artistas: adminArtistas, artsolicitudes: adminArtSolicitudes, artpipeline: adminArtPipeline, artseguridad: adminArtSeguridad}[ADMIN.pestana] || adminArtistas)(caja); return; }
     if (ADMIN.seccion === 'firmas') { await FirmasPanel.pintar(caja, ADMIN.pestana); return; }   // firmas.js
-    if (ADMIN.seccion === 'emisora') { await ({emisora: adminEmisora, transmitir: adminTransmitir}[ADMIN.pestana] || adminEmisora)(caja); return; }
+    if (ADMIN.seccion === 'emisora') { await ({emisora: adminEmisora, transmitir: adminTransmitir, radioencabezado: adminRadioEncabezado, radioprogramacion: adminRadioProgramacion, radiopodcasts: adminRadioPodcasts, radionoticias: adminRadioNoticias, radiodedicatorias: adminRadioDedicatorias}[ADMIN.pestana] || adminEmisora)(caja); return; }   // radio-panel.js
     ADMIN.eventos = (await llamarAdmin('eventos')).sort((a, b) => momentoEvento(b) - momentoEvento(a));
     if (!ADMIN.eventoSel || !ADMIN.eventos.find(e => e.id === ADMIN.eventoSel)) {
       const prox = ADMIN.eventos.filter(e => !eventoPasado(e)).sort((a, b) => momentoEvento(a) - momentoEvento(b))[0];
@@ -3965,5 +3965,6 @@ document.addEventListener('DOMContentLoaded', () => { pintarMarco(); enrutar(); 
 </script>
 <!-- Módulo de firma electrónica (panel y página pública de firma). Servidor propio: firmas/servidor -->
 <script src="firmas.js?v=9"></script>
+<script src="radio-panel.js?v=1"></script>
 </body>
 </html>
