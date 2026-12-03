@@ -307,11 +307,14 @@ async function feDetalle(caja, id) {
         const {caja: m, cerrar} = abrirModal(`<h2>Eliminar documento</h2>
           <p class="mini">Se borrarán <b>${esc(d.id)}</b>, sus firmantes, pagos, versiones y cobros. Sus PDF, incluido el firmado, pasan a la papelera de Drive. El registro de auditoría se conserva. ${d.estado === 'COMPLETADO' ? '<b>Este documento tiene firmas completas: su firma y certificado dejarán de estar disponibles en el panel.</b> ' : ''}<b>No se puede deshacer desde el panel.</b></p>
           <div class="campo"><label for="fe-conf">Escribe ELIMINAR para confirmar</label><input id="fe-conf" autocomplete="off"></div>
+          <div class="campo"><label for="fe-clave-adm">Contraseña de administrador</label><input id="fe-clave-adm" type="password" autocomplete="off"></div>
           <div class="fe-acciones" style="justify-content:flex-end;margin-top:14px"><button class="btn btn-sec btn-peq" data-cerrar type="button">Cancelar</button><button class="btn btn-peligro btn-peq" id="fe-ok-eliminar" type="button">Eliminar</button></div>`);
         $('#fe-ok-eliminar', m).addEventListener('click', async e => {
           if ($('#fe-conf', m).value.trim() !== 'ELIMINAR') { avisar('Escribe ELIMINAR para confirmar.', 'error'); return; }
+          const clave = $('#fe-clave-adm', m).value;
+          if (!clave) { avisar('Escribe la contraseña de administrador.', 'error'); return; }
           const bb = e.currentTarget; bloquear(bb, '…');
-          try { await FirmasApi.admin('eliminar', {id: d.id}); cerrar(); avisar('Documento eliminado.', 'ok'); caja.querySelector('#fe-volver')?.click(); }
+          try { await FirmasApi.admin('eliminar', {id: d.id, claveAdmin: clave}); cerrar(); avisar('Documento eliminado.', 'ok'); caja.querySelector('#fe-volver')?.click(); }
           catch (err) { desbloquear(bb); avisar(err.message, 'error'); }
         });
       }
