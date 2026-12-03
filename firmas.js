@@ -20,7 +20,7 @@ const FE_EST_FIRMANTE = {PENDIENTE: ['En espera de turno', ''], NOTIFICADO: ['En
 const FE_COBRO = {PENDIENTE: ['Pendiente', 'chip-aviso'], PAGADO: ['Pagado', 'chip-ok'], VENCIDO: ['Vencido', 'chip-mal'], ANULADO: ['Anulado', '']};
 const FE_VARIABLES_AUTO = [['fecha_hoy', 'Fecha de hoy'], ['entidad', 'Nombre de la Corporación'], ['razon_social', 'Razón social registrada'], ['nit', 'NIT'], ['representante', 'Representante legal'],
   ['representante_documento', 'Documento del representante'], ['ciudad', 'Ciudad'], ['direccion_entidad', 'Dirección'], ['correo_entidad', 'Correo'], ['telefono_entidad', 'Teléfono']];
-const FE = {detalle: null, editarDoc: null, editarPlantilla: undefined, plantillas: null, filtro: '', estado: '', ip: null};
+const FE = {detalle: null, editarDoc: null, editarPlantilla: undefined, plantillas: null, filtro: '', estado: '', ip: null, verArchivados: false};
 const chipFE = (mapa, k) => { const e = mapa[k] || [k, '']; return `<span class="chip ${e[1]}">${esc(e[0])}</span>`; };
 const pesosFE = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CO');
 
@@ -211,7 +211,7 @@ function irDocumentoFE(id) { FE.detalle = id; FE.editarDoc = null; if (ADMIN.pes
 async function feDocumentos(caja) {
   if (FE.detalle) return feDetalle(caja, FE.detalle);
   const [res, docs] = await Promise.all([FirmasApi.admin('resumen'), FirmasApi.admin('documentos')]);
-  const filtrar = () => docs.filter(d => (!FE.estado || d.estado === FE.estado || (FE.estado === 'CURSO' && (d.estado === 'ENVIADO' || d.estado === 'PARCIAL'))) &&
+  const filtrar = () => docs.filter(d => (!!d.archivado === FE.verArchivados) && (!FE.estado || d.estado === FE.estado || (FE.estado === 'CURSO' && (d.estado === 'ENVIADO' || d.estado === 'PARCIAL'))) &&
     (!FE.filtro || sinTildes([d.id, d.titulo, d.cliente, d.referenciaExterna].join(' ')).includes(sinTildes(FE.filtro))));
   caja.innerHTML = `<div class="fe-kpis">
       <div class="fe-kpi"><b>${res.enFirma}</b><span>En proceso de firma</span></div>
@@ -223,6 +223,7 @@ async function feDocumentos(caja) {
       <div class="campo" style="flex:1 1 260px"><label for="fe-buscar">Buscar</label><input id="fe-buscar" value="${esc(FE.filtro)}" placeholder="Código, título, cliente o referencia"></div>
       <div class="campo" style="flex:0 1 220px"><label for="fe-estado">Estado</label><select id="fe-estado"><option value="">Todos</option><option value="CURSO" ${FE.estado === 'CURSO' ? 'selected' : ''}>En proceso</option>
         ${Object.entries(FE_ESTADOS).map(([k, v]) => `<option value="${k}" ${FE.estado === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div>
+      <label class="mini" style="display:flex;gap:6px;align-items:center;padding-bottom:12px"><input type="checkbox" id="fe-arch" ${FE.verArchivados ? 'checked' : ''}> Ver archivados</label>
       <button class="btn btn-dorado btn-peq" id="fe-nuevo" type="button">+ Nuevo documento</button></div>
     <div class="tabla-marco"><table><thead><tr><th>Código</th><th>Documento</th><th>Cliente</th><th>Estado</th><th>Firmas</th><th>Fechas</th><th></th></tr></thead><tbody id="fe-filas"></tbody></table></div>
     <p class="mini secundario" style="margin-top:12px">Base de datos de firmas: <a href="${esc(res.hoja)}" target="_blank" rel="noopener">hoja privada</a> · <a href="${esc(res.carpeta)}" target="_blank" rel="noopener">carpeta de documentos</a> · servidor v${esc(res.version)}</p>`;
@@ -242,6 +243,7 @@ async function feDocumentos(caja) {
   pintarFilas();
   $('#fe-buscar', caja).addEventListener('input', e => { FE.filtro = e.target.value; pintarFilas(); });
   $('#fe-estado', caja).addEventListener('change', e => { FE.estado = e.target.value; pintarFilas(); });
+  $('#fe-arch', caja).addEventListener('change', e => { FE.verArchivados = e.target.checked; pintarFilas(); });
   $('#fe-nuevo', caja).addEventListener('click', () => { FE.editarDoc = null; irPestana('fnuevo'); });
   caja.onclick = e => { const b = e.target.closest('[data-ver]'); if (b) irDocumentoFE(b.dataset.ver); };
 }
@@ -259,7 +261,10 @@ async function feDetalle(caja, id) {
     d.estado !== 'BORRADOR' && `<button class="btn btn-sec btn-peq" data-a="expediente" type="button">Expediente de evidencias (.zip)</button>`,
     d.estado === 'COMPLETADO' && `<button class="btn btn-sec btn-peq" data-a="copias" type="button">Reenviar copias</button>`,
     (enCurso || d.estado === 'RECHAZADO') && `<button class="btn btn-sec btn-peq" data-a="version" type="button">Corregir (nueva versión)</button>`,
-    d.estado !== 'COMPLETADO' && d.estado !== 'ANULADO' && `<button class="btn btn-peligro btn-peq" data-a="anular" type="button">Anular</button>`
+    d.estado !== 'COMPLETADO' && d.estado !== 'ANULADO' && `<button class="btn btn-peligro btn-peq" data-a="anular" type="button">Anular</button>`,
+    `<button class="btn btn-sec btn-peq" data-a="archivar" type="button">Archivar</button>`,
+    `<button class="btn btn-sec btn-peq" data-a="desarchivar" type="button">Restaurar</button>`,
+    d.estado === 'ANULADO' && `<button class="btn btn-peligro btn-peq" data-a="eliminar" type="button">Eliminar definitivamente</button>`
   ].filter(Boolean).join('');
   caja.innerHTML = `<button class="btn-texto" id="fe-volver" type="button">← Todos los documentos</button>
     <div class="tarjeta" style="margin:10px 0 16px"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:start">
@@ -297,6 +302,19 @@ async function feDetalle(caja, id) {
       else if (b.dataset.a === 'expediente') { bloquear(b, 'Preparando…'); const r = await FirmasApi.admin('expediente', {id: d.id}); descargarBase64FE(r.base64, r.nombre, 'application/zip'); }
       else if (b.dataset.a === 'copias') { bloquear(b, 'Enviando…'); const r = await FirmasApi.admin('reenviar_copias', {id: d.id}); avisar(`Copias enviadas a ${r.enviados} firmante(s).`, 'ok'); }
       else if (b.dataset.a === 'cobros') return irPestana('fcobros');
+      else if (b.dataset.a === 'archivar' || b.dataset.a === 'desarchivar') { bloquear(b, '…'); try { await FirmasApi.admin(b.dataset.a, {id: d.id}); avisar(b.dataset.a === 'archivar' ? 'Documento archivado.' : 'Documento restaurado.', 'ok'); caja.querySelector('#fe-volver')?.click(); } catch (err) { desbloquear(b); avisar(err.message, 'error'); } }
+      else if (b.dataset.a === 'eliminar') {
+        const {caja: m, cerrar} = abrirModal(`<h2>Eliminar documento</h2>
+          <p class="mini">Se borrarán <b>${esc(d.id)}</b>, sus firmantes, pagos, versiones y cobros. Sus PDF pasan a la papelera de Drive. El registro de auditoría se conserva. <b>No se puede deshacer desde el panel.</b></p>
+          <div class="campo"><label for="fe-conf">Escribe ELIMINAR para confirmar</label><input id="fe-conf" autocomplete="off"></div>
+          <div class="fe-acciones" style="justify-content:flex-end;margin-top:14px"><button class="btn btn-sec btn-peq" data-cerrar type="button">Cancelar</button><button class="btn btn-peligro btn-peq" id="fe-ok-eliminar" type="button">Eliminar</button></div>`);
+        $('#fe-ok-eliminar', m).addEventListener('click', async e => {
+          if ($('#fe-conf', m).value.trim() !== 'ELIMINAR') { avisar('Escribe ELIMINAR para confirmar.', 'error'); return; }
+          const bb = e.currentTarget; bloquear(bb, '…');
+          try { await FirmasApi.admin('eliminar', {id: d.id}); cerrar(); avisar('Documento eliminado.', 'ok'); caja.querySelector('#fe-volver')?.click(); }
+          catch (err) { desbloquear(bb); avisar(err.message, 'error'); }
+        });
+      }
       else if (b.dataset.a === 'version' || b.dataset.a === 'anular') return feMotivo(d, b.dataset.a);
       else if (b.dataset.e) {
         const fid = b.closest('[data-f]').dataset.f;
