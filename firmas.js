@@ -264,7 +264,7 @@ async function feDetalle(caja, id) {
     d.estado !== 'COMPLETADO' && d.estado !== 'ANULADO' && `<button class="btn btn-peligro btn-peq" data-a="anular" type="button">Anular</button>`,
     `<button class="btn btn-sec btn-peq" data-a="archivar" type="button">Archivar</button>`,
     `<button class="btn btn-sec btn-peq" data-a="desarchivar" type="button">Restaurar</button>`,
-    d.estado === 'ANULADO' && `<button class="btn btn-peligro btn-peq" data-a="eliminar" type="button">Eliminar definitivamente</button>`
+    (d.estado === 'ANULADO' || d.estado === 'COMPLETADO') && `<button class="btn btn-peligro btn-peq" data-a="eliminar" type="button">Eliminar definitivamente</button>`
   ].filter(Boolean).join('');
   caja.innerHTML = `<button class="btn-texto" id="fe-volver" type="button">← Todos los documentos</button>
     <div class="tarjeta" style="margin:10px 0 16px"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:start">
@@ -305,7 +305,7 @@ async function feDetalle(caja, id) {
       else if (b.dataset.a === 'archivar' || b.dataset.a === 'desarchivar') { bloquear(b, '…'); try { await FirmasApi.admin(b.dataset.a, {id: d.id}); avisar(b.dataset.a === 'archivar' ? 'Documento archivado.' : 'Documento restaurado.', 'ok'); caja.querySelector('#fe-volver')?.click(); } catch (err) { desbloquear(b); avisar(err.message, 'error'); } }
       else if (b.dataset.a === 'eliminar') {
         const {caja: m, cerrar} = abrirModal(`<h2>Eliminar documento</h2>
-          <p class="mini">Se borrarán <b>${esc(d.id)}</b>, sus firmantes, pagos, versiones y cobros. Sus PDF pasan a la papelera de Drive. El registro de auditoría se conserva. <b>No se puede deshacer desde el panel.</b></p>
+          <p class="mini">Se borrarán <b>${esc(d.id)}</b>, sus firmantes, pagos, versiones y cobros. Sus PDF, incluido el firmado, pasan a la papelera de Drive. El registro de auditoría se conserva. ${d.estado === 'COMPLETADO' ? '<b>Este documento tiene firmas completas: su firma y certificado dejarán de estar disponibles en el panel.</b> ' : ''}<b>No se puede deshacer desde el panel.</b></p>
           <div class="campo"><label for="fe-conf">Escribe ELIMINAR para confirmar</label><input id="fe-conf" autocomplete="off"></div>
           <div class="fe-acciones" style="justify-content:flex-end;margin-top:14px"><button class="btn btn-sec btn-peq" data-cerrar type="button">Cancelar</button><button class="btn btn-peligro btn-peq" id="fe-ok-eliminar" type="button">Eliminar</button></div>`);
         $('#fe-ok-eliminar', m).addEventListener('click', async e => {
