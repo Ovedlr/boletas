@@ -3233,7 +3233,7 @@ async function adminEncabezado(caja) {
           <div class="campo" style="margin:0"><label class="mini">Botón</label><input data-c="boton" maxlength="40" placeholder="Botón (opcional)" value="${esc(x.boton || '')}" aria-label="Botón de la imagen ${k + 1}"></div>
           <div class="campo" style="margin:0"><label class="mini">Enlace al tocar la imagen</label><input data-c="enlace" maxlength="300" placeholder="Enlace al tocar la imagen (opcional)" value="${esc(x.enlace || '')}" aria-label="Enlace de la imagen ${k + 1}"></div>
           <div class="campo" style="margin:0;grid-column:1/-1"><label class="mini">Descripción para personas ciegas</label><input data-c="alt" maxlength="160" placeholder="Descripción para personas ciegas" value="${esc(x.alt || '')}" aria-label="Descripción de la imagen ${k + 1}"></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1"><button class="btn btn-sec btn-peq" type="button" data-mover="-1" data-k="${k}" ${k ? '' : 'disabled'}>↑ Subir</button><button class="btn btn-sec btn-peq" type="button" data-mover="1" data-k="${k}" ${k < imgs.length - 1 ? '' : 'disabled'}>↓ Bajar</button><button class="btn btn-peligro btn-peq" type="button" data-quitar="${k}">Quitar del carrusel</button></div></div></article>`).join('')
+          <div style="display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1"><button class="btn btn-sec btn-peq" type="button" data-mover="-1" data-k="${k}" ${k ? '' : 'disabled'}>↑ Subir</button><button class="btn btn-sec btn-peq" type="button" data-mover="1" data-k="${k}" ${k < imgs.length - 1 ? '' : 'disabled'}>↓ Bajar</button><label class="btn btn-sec btn-peq" style="cursor:pointer">Cambiar imagen<input type="file" data-cambiar="${k}" accept="image/jpeg,image/png,image/webp" hidden></label><button class="btn btn-peligro btn-peq" type="button" data-quitar="${k}">Quitar del carrusel</button></div></div></article>`).join('')
       || '<div class="nota">Aún no hay imágenes. Agrega de 1 a 5.</div>';
     $('#car-add-lbl').style.display = imgs.length >= 5 ? 'none' : '';
   };
@@ -3242,6 +3242,12 @@ async function adminEncabezado(caja) {
     if (q) imgs.splice(+q.dataset.quitar, 1);
     if (m) { const k = +m.dataset.k, j = k + +m.dataset.mover; [imgs[k], imgs[j]] = [imgs[j], imgs[k]]; }
     pintarCar();
+  });
+  $('#car-lista').addEventListener('change', async ev => {
+    const inp = ev.target.closest('[data-cambiar]'); if (!inp) return; const f = inp.files[0], k = +inp.dataset.cambiar; if (!f) return;
+    const l = inp.parentElement; l.style.opacity = .6; leerCar();
+    try { imgs[k].url = await subirImagenWebPanel(f, 'Encabezado', 2400); pintarCar(); avisar('Imagen cambiada. Pulsa Publicar para verla en la página.', 'ok'); }
+    catch (err) { avisar(err.message, 'error'); l.style.opacity = 1; inp.value = ''; }
   });
   $('#car-add').addEventListener('change', async ev => {
     const files = [...ev.target.files].slice(0, 5 - imgs.length); const l = ev.target.parentElement; l.style.opacity = .6; leerCar();
