@@ -3161,6 +3161,26 @@ async function subirImagenWebPanel(file, carpeta, max = 2000) {
   const dataUrl = await prepararImagen(file, max);
   return MODO_DEMO ? dataUrl : llamarAdmin('subirImagenWeb', {nombre: file.name, tipo: 'image/jpeg', base64: dataUrl.split(',')[1], carpeta});
 }
+/* Marca de agua "Barakah.co" al centro (solo fotos nuevas de Eventos pasados). Guarda el original sin marca en una carpeta privada. */
+async function ponerMarcaAgua(dataUrl) {
+  try { await document.fonts.load('700 40px Cinzel'); } catch (e) {}
+  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo leer la imagen.')); i.src = dataUrl; });
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+  const t = Math.max(24, Math.round(Math.min(c.width, c.height) * 0.11));
+  x.font = `700 ${t}px Cinzel, Georgia, serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineJoin = 'round'; x.lineWidth = Math.max(2, t * 0.06); x.strokeStyle = 'rgba(48,22,56,.55)'; x.fillStyle = 'rgba(255,255,255,.55)';
+  x.strokeText('Barakah.co', c.width / 2, c.height / 2); x.fillText('Barakah.co', c.width / 2, c.height / 2);
+  return c.toDataURL('image/jpeg', 0.88);
+}
+async function subirFotoConMarca(file, carpeta, max = 1600) {
+  const original = await prepararImagen(file, max), marcada = await ponerMarcaAgua(original);
+  if (MODO_DEMO) return marcada;
+  const url = await llamarAdmin('subirImagenWeb', {nombre: file.name, tipo: 'image/jpeg', base64: marcada.split(',')[1], carpeta});
+  try { await llamarAdmin('subirOriginalWeb', {nombre: file.name, tipo: 'image/jpeg', base64: original.split(',')[1]}); }
+  catch (err) { avisar('La foto se subió con marca, pero no se guardó el original (falta actualizar el servidor).', 'error', 7000); }
+  return url;
+}
 
 /* ---------- Página web: encabezado (opción por defecto o carrusel de 1 a 5 imágenes) ---------- */
 async function adminEncabezado(caja) {
@@ -3350,7 +3370,7 @@ function editorGaleria(caja, g, eventos) {
     try { portada = await subirImagenWebPanel(f, 'Eventos', 1600); $('#gal-port').src = portada; $('#gal-port').style.display = ''; avisar('Portada lista.', 'ok'); } catch (err) { avisar(err.message, 'error'); } l.style.opacity = 1; ev.target.value = ''; });
   $('#gal-add').addEventListener('change', async ev => {
     const files = [...ev.target.files].slice(0, 80 - fotos.length); const l = $('#gal-add-lbl'); l.style.opacity = .6; let n = 0;
-    for (const f of files) { avisar(`Subiendo foto ${++n} de ${files.length}…`); try { fotos.push({url: await subirImagenWebPanel(f, 'Eventos', 1600), alt: ''}); pintarFotos(); } catch (err) { avisar(f.name + ': ' + err.message, 'error'); } }
+    for (const f of files) { avisar(`Subiendo foto ${++n} de ${files.length}…`); try { fotos.push({url: await subirFotoConMarca(f, 'Eventos', 1600), alt: ''}); pintarFotos(); } catch (err) { avisar(f.name + ': ' + err.message, 'error'); } }
     avisar('Fotos listas. Recuerda guardar.', 'ok'); l.style.opacity = 1; ev.target.value = '';
   });
   $('#gal-fotos').addEventListener('click', ev => { const b = ev.target.closest('[data-qf]'); if (!b) return; fotos.splice(+b.dataset.qf, 1); pintarFotos(); });
