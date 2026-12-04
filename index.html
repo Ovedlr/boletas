@@ -3173,21 +3173,6 @@ async function ponerMarcaAgua(dataUrl) {
   x.strokeText('Barakah.co', c.width / 2, c.height / 2); x.fillText('Barakah.co', c.width / 2, c.height / 2);
   return c.toDataURL('image/jpeg', 0.88);
 }
-async function guardarOriginalWeb(file, original) {
-  try { await llamarAdmin('subirOriginalWeb', {nombre: file, tipo: 'image/jpeg', base64: original.split(',')[1]}); return true; } catch (err) { return false; }
-}
-/* Descarga una foto ya publicada (Drive) como imagen JPEG; si el navegador no puede, la pide al servidor. */
-async function traerFotoPublicada(url) {
-  const aImg = src => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo leer la foto.')); i.src = src; });
-  let img;
-  try { img = await aImg(url); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); c.toDataURL('image/jpeg', 0.5); }
-  catch (e) {
-    const id = (String(url).match(/[?&]id=([\w-]+)/) || [])[1]; if (!id) throw new Error('Esta foto no está en Drive.');
-    const r = await llamarAdmin('leerImagenWeb', {id}); img = await aImg('data:image/jpeg;base64,' + r.base64);
-  }
-  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.88);
-}
 async function subirFotoConMarca(file, carpeta, max = 1600) {
   const original = await prepararImagen(file, max), marcada = await ponerMarcaAgua(original);
   if (MODO_DEMO) return marcada;
@@ -3359,8 +3344,7 @@ function editorGaleria(caja, g, eventos) {
       <div class="campo"><label>Fotos (${'<span id="n-fotos">' + fotos.length + '</span>'} de 80)</label>
         <div id="gal-fotos" style="display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(120px,1fr))"></div>
         <label class="btn btn-sec btn-peq" style="cursor:pointer;margin-top:8px;width:max-content" id="gal-add-lbl">+ Agregar fotos<input type="file" id="gal-add" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
-        <p class="mini secundario" style="margin:4px 0 0">Puedes elegir varias a la vez. Se reducen a 1600 px antes de subirlas a Drive. Las fotos nuevas llevan la marca Barakah.co.</p>
-        <button class="btn btn-sec btn-peq" type="button" id="gal-marcar" style="margin-top:8px;width:max-content">Poner marca a las fotos ya publicadas</button></div>
+        <p class="mini secundario" style="margin:4px 0 0">Puedes elegir varias a la vez. Se reducen a 1600 px antes de subirlas a Drive. Las fotos nuevas llevan la marca Barakah.co.</p></div>
       <div class="campo"><label>Videos</label><div id="gal-videos" style="display:grid;gap:8px"></div>
         <button class="btn btn-sec btn-peq" type="button" id="gal-vid-add" style="margin-top:8px;width:max-content">+ Agregar enlace de video</button>
         <p class="mini secundario" style="margin:4px 0 0">Enlaces de YouTube, Vimeo o Google Drive se ven dentro de la página. Facebook, Instagram y TikTok se abren en una pestaña nueva.</p></div>
@@ -3386,20 +3370,8 @@ function editorGaleria(caja, g, eventos) {
     try { portada = await subirImagenWebPanel(f, 'Eventos', 1600); $('#gal-port').src = portada; $('#gal-port').style.display = ''; avisar('Portada lista.', 'ok'); } catch (err) { avisar(err.message, 'error'); } l.style.opacity = 1; ev.target.value = ''; });
   $('#gal-add').addEventListener('change', async ev => {
     const files = [...ev.target.files].slice(0, 80 - fotos.length); const l = $('#gal-add-lbl'); l.style.opacity = .6; let n = 0;
-    for (const f of files) { avisar(`Subiendo foto ${++n} de ${files.length}…`); try { fotos.push({url: await subirFotoConMarca(f, 'Eventos', 1600), alt: '', marca: 1}); pintarFotos(); } catch (err) { avisar(f.name + ': ' + err.message, 'error'); } }
+    for (const f of files) { avisar(`Subiendo foto ${++n} de ${files.length}…`); try { fotos.push({url: await subirFotoConMarca(f, 'Eventos', 1600), alt: ''}); pintarFotos(); } catch (err) { avisar(f.name + ': ' + err.message, 'error'); } }
     avisar('Fotos listas. Recuerda guardar.', 'ok'); l.style.opacity = 1; ev.target.value = '';
-  });
-  $('#gal-marcar').addEventListener('click', async ev => {
-    const b = ev.currentTarget, pend = fotos.filter(f => !f.marca);
-    if (!pend.length) return avisar('Todas las fotos de este evento ya tienen marca.', 'ok');
-    if (!confirm(`Se pondrá la marca Barakah.co a ${pend.length} foto(s) sin marca. No lo uses con fotos que ya la tengan (se vería doble). El original queda guardado en una carpeta privada. Pulsa Guardar después para publicarlo. ¿Seguir?`)) return;
-    bloquear(b, 'Marcando…'); let n = 0, mal = 0, sinOrig = 0;
-    for (const f of pend) { avisar(`Marcando foto ${++n} de ${pend.length}…`);
-      try { const original = await traerFotoPublicada(f.url), marcada = await ponerMarcaAgua(original);
-        f.url = await llamarAdmin('subirImagenWeb', {nombre: 'evento.jpg', tipo: 'image/jpeg', base64: marcada.split(',')[1], carpeta: 'Eventos'}); f.marca = 1; pintarFotos();
-        if (!await guardarOriginalWeb('original.jpg', original)) sinOrig++;
-      } catch (err) { mal++; } }
-    desbloquear(b); avisar(`Listo: ${pend.length - mal} marcada(s)${mal ? ', ' + mal + ' no se pudieron marcar' : ''}${sinOrig ? '; originales sin guardar (falta actualizar el servidor)' : ''}. Pulsa Guardar para publicar los cambios.`, mal ? 'error' : 'ok', 9000);
   });
   $('#gal-fotos').addEventListener('click', ev => { const b = ev.target.closest('[data-qf]'); if (!b) return; fotos.splice(+b.dataset.qf, 1); pintarFotos(); });
   $('#gal-vid-add').addEventListener('click', () => { leerVideos(); videos.push({url: '', titulo: ''}); pintarVideos(); $$('[data-v="url"]', caja).pop().focus(); });
