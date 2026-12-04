@@ -3167,9 +3167,9 @@ async function ponerMarcaAgua(dataUrl) {
   const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo leer la imagen.')); i.src = dataUrl; });
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
   const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-  const t = Math.max(24, Math.round(Math.min(c.width, c.height) * 0.07));
+  const t = Math.max(24, Math.round(Math.min(c.width, c.height) * 0.045));
   x.font = `700 ${t}px Cinzel, Georgia, serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.lineJoin = 'round'; x.lineWidth = Math.max(2, t * 0.06); x.strokeStyle = 'rgba(48,22,56,.4)'; x.fillStyle = 'rgba(255,255,255,.5)';
+  x.lineJoin = 'round'; x.lineWidth = Math.max(2, t * 0.06); x.strokeStyle = 'rgba(48,22,56,.22)'; x.fillStyle = 'rgba(255,255,255,.32)';
   x.strokeText('Barakah.co', c.width / 2, c.height / 2); x.fillText('Barakah.co', c.width / 2, c.height / 2);
   return c.toDataURL('image/jpeg', 0.88);
 }
