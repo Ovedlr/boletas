@@ -3167,9 +3167,9 @@ async function ponerMarcaAgua(dataUrl) {
   const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo leer la imagen.')); i.src = dataUrl; });
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
   const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-  const t = Math.max(24, Math.round(Math.min(c.width, c.height) * 0.11));
+  const t = Math.max(24, Math.round(Math.min(c.width, c.height) * 0.07));
   x.font = `700 ${t}px Cinzel, Georgia, serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.lineJoin = 'round'; x.lineWidth = Math.max(2, t * 0.06); x.strokeStyle = 'rgba(48,22,56,.55)'; x.fillStyle = 'rgba(255,255,255,.55)';
+  x.lineJoin = 'round'; x.lineWidth = Math.max(2, t * 0.06); x.strokeStyle = 'rgba(48,22,56,.4)'; x.fillStyle = 'rgba(255,255,255,.5)';
   x.strokeText('Barakah.co', c.width / 2, c.height / 2); x.fillText('Barakah.co', c.width / 2, c.height / 2);
   return c.toDataURL('image/jpeg', 0.88);
 }
@@ -3344,7 +3344,7 @@ function editorGaleria(caja, g, eventos) {
       <div class="campo"><label>Fotos (${'<span id="n-fotos">' + fotos.length + '</span>'} de 80)</label>
         <div id="gal-fotos" style="display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(120px,1fr))"></div>
         <label class="btn btn-sec btn-peq" style="cursor:pointer;margin-top:8px;width:max-content" id="gal-add-lbl">+ Agregar fotos<input type="file" id="gal-add" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
-        <p class="mini secundario" style="margin:4px 0 0">Puedes elegir varias a la vez. Se reducen a 1600 px antes de subirlas a Drive.</p></div>
+        <p class="mini secundario" style="margin:4px 0 0">Puedes elegir varias a la vez. Se reducen a 1600 px antes de subirlas a Drive. Las fotos nuevas llevan la marca Barakah.co.</p></div>
       <div class="campo"><label>Videos</label><div id="gal-videos" style="display:grid;gap:8px"></div>
         <button class="btn btn-sec btn-peq" type="button" id="gal-vid-add" style="margin-top:8px;width:max-content">+ Agregar enlace de video</button>
         <p class="mini secundario" style="margin:4px 0 0">Enlaces de YouTube, Vimeo o Google Drive se ven dentro de la página. Facebook, Instagram y TikTok se abren en una pestaña nueva.</p></div>
