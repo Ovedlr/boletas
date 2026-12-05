@@ -3357,7 +3357,7 @@ function editorGaleria(caja, g, eventos) {
       <div class="acciones" style="justify-content:flex-start"><button class="btn btn-sec" type="button" data-estado="BORRADOR">Guardar borrador</button><button class="btn" type="button" data-estado="PUBLICADO">${g.estado === 'PUBLICADO' ? 'Guardar y publicar' : 'Publicar'}</button></div>
     </form>`;
   const pintarFotos = () => {
-    $('#gal-fotos').innerHTML = fotos.map((f, k) => `<figure style="margin:0;position:relative"><img src="${esc(f.url)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--borde)">
+    $('#gal-fotos').innerHTML = fotos.map((f, k) => `<figure draggable="true" data-kf="${k}" title="Arrastra para cambiar el orden" style="margin:0;position:relative;cursor:grab"><img src="${esc(f.url)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--borde)">
       <button type="button" class="btn btn-peligro btn-peq" data-qf="${k}" style="position:absolute;top:4px;right:4px;padding:2px 8px;background:rgba(0,0,0,.7)" aria-label="Quitar foto ${k + 1}">✕</button></figure>`).join('');
     $('#n-fotos').textContent = fotos.length;
   };
@@ -3378,6 +3378,16 @@ function editorGaleria(caja, g, eventos) {
     const files = [...ev.target.files].slice(0, 80 - fotos.length); const l = $('#gal-add-lbl'); l.style.opacity = .6; let n = 0;
     for (const f of files) { avisar(`Subiendo foto ${++n} de ${files.length}…`); try { fotos.push({url: await subirFotoConMarca(f, 'Eventos', 1600), alt: ''}); pintarFotos(); } catch (err) { avisar(f.name + ': ' + err.message, 'error'); } }
     avisar('Fotos listas. Recuerda guardar.', 'ok'); l.style.opacity = 1; ev.target.value = '';
+  });
+  /* Reordenar fotos arrastrando (solo en el panel del administrador). */
+  let arrastrada = null;
+  $('#gal-fotos').addEventListener('dragstart', ev => { const f = ev.target.closest('[data-kf]'); if (!f) return; arrastrada = +f.dataset.kf; ev.dataTransfer.effectAllowed = 'move'; try { ev.dataTransfer.setData('text/plain', String(arrastrada)); } catch (e) {} f.style.opacity = .5; });
+  $('#gal-fotos').addEventListener('dragend', ev => { const f = ev.target.closest('[data-kf]'); if (f) f.style.opacity = 1; arrastrada = null; $$('[data-kf]', $('#gal-fotos')).forEach(x => x.style.outline = ''); });
+  $('#gal-fotos').addEventListener('dragover', ev => { if (arrastrada === null) return; const f = ev.target.closest('[data-kf]'); if (!f) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; $$('[data-kf]', $('#gal-fotos')).forEach(x => x.style.outline = x === f ? '2px dashed var(--dorado, #faba2f)' : ''); });
+  $('#gal-fotos').addEventListener('drop', ev => {
+    if (arrastrada === null) return; const f = ev.target.closest('[data-kf]'); if (!f) return; ev.preventDefault();
+    const destino = +f.dataset.kf, origen = arrastrada; arrastrada = null;
+    if (destino !== origen) { const [x] = fotos.splice(origen, 1); fotos.splice(destino, 0, x); pintarFotos(); avisar('Orden cambiado. Pulsa Guardar para publicarlo.', 'ok'); }
   });
   $('#gal-fotos').addEventListener('click', ev => { const b = ev.target.closest('[data-qf]'); if (!b) return; fotos.splice(+b.dataset.qf, 1); pintarFotos(); });
   $('#gal-vid-add').addEventListener('click', () => { leerVideos(); videos.push({url: '', titulo: ''}); pintarVideos(); $$('[data-v="url"]', caja).pop().focus(); });
