@@ -267,11 +267,11 @@ async function adminRadioNoticias(caja) {
   caja.innerHTML = rpBarra(d, `Noticias de <a href="${esc(RADIO.pagina)}/noticias/" target="_blank" rel="noopener">la radio</a> sobre arte y cultura árabe y de la India. Sara (el agente) escribe borradores cada lunes y te avisa por Telegram; nada se publica sin tu aprobación.`) +
     `<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:12px"><button class="btn btn-dorado" type="button" id="rp-nueva-nt">+ Nueva noticia</button>
       ${borr ? `<span class="chip chip-aviso">${borr} borrador${borr === 1 ? '' : 'es'} por revisar</span>` : ''}</div>
-    <div class="tabla-marco"><table><thead><tr><th>Noticia</th><th>Tema</th><th>Fecha</th><th>Origen</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
-    ${d.noticias.map(n => `<tr><td><b>${esc(n.titulo)}</b><br><span class="mini secundario">${esc(n.resumen || '').slice(0, 110)}</span></td><td>${esc(n.categoria)}</td><td>${esc(n.fecha)}</td><td>${n.origen === 'agente' ? 'Sara (agente)' : 'Panel'}</td>
+    <div class="tabla-marco"><table><thead><tr><th>Noticia</th><th>Tema</th><th>Fecha</th><th>Vence</th><th>Origen</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+    ${d.noticias.map(n => `<tr><td><b>${esc(n.titulo)}</b><br><span class="mini secundario">${esc(n.resumen || '').slice(0, 110)}</span></td><td>${esc(n.categoria)}</td><td>${esc(n.fecha)}</td><td>${n.vence ? esc(n.vence) : '<span class="secundario">No vence</span>'}</td><td>${n.origen === 'agente' ? 'Sara (agente)' : 'Panel'}</td>
       <td>${n.estado === 'PUBLICADO' ? rpChip('Publicada', 'chip-ok') : rpChip('Borrador', 'chip-aviso')}</td>
       <td><button class="btn btn-peq" data-nt="editar" data-id="${esc(n.id)}">${n.estado === 'PUBLICADO' ? 'Editar' : 'Revisar'}</button>${n.estado === 'PUBLICADO' ? `<a class="btn btn-sec btn-peq" href="${esc(RADIO.pagina)}/noticias/${esc(n.slug)}/" target="_blank" rel="noopener">Ver</a>` : ''}
-        <button class="btn btn-peligro btn-peq" data-nt="eliminar" data-id="${esc(n.id)}">Eliminar</button></td></tr>`).join('') || '<tr><td colspan="6" class="secundario">Aún no hay noticias del panel. Las tres de ejemplo del sitio siguen visibles.</td></tr>'}
+        <button class="btn btn-peligro btn-peq" data-nt="eliminar" data-id="${esc(n.id)}">Eliminar</button></td></tr>`).join('') || '<tr><td colspan="7" class="secundario">Aún no hay noticias del panel. Las tres de ejemplo del sitio siguen visibles.</td></tr>'}
     </tbody></table></div>`;
   etiquetarTablas(caja); rpEventosBarra(caja);
   $('#rp-nueva-nt').addEventListener('click', () => { RP.editarNt = null; pintarAdmin(); });
@@ -292,6 +292,7 @@ function rpEditorNoticia(caja, n, categorias) {
       <div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
         <div class="campo"><label for="nt-cat">Tema</label><select id="nt-cat">${cats.map(c => `<option ${c === n.categoria ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
         ${rpCampo('nt-fecha', 'Fecha', n.fecha || new Date().toLocaleDateString('en-CA'), 10, '', 'type="date"')}${rpCampo('nt-autor', 'Autor', n.autor || 'Barakah Radio', 80)}</div>
+      <div class="campo"><label for="nt-vence">Vence el (opcional)</label><input id="nt-vence" type="date" value="${esc(n.vence || '')}"><span class="mini secundario">Si pones fecha, la noticia sale de la página y del panel al día siguiente y queda en la Papelera. Vacío = no vence.</span></div>
       <div class="campo"><label for="nt-resumen">Resumen (máx. 280)</label><textarea id="nt-resumen" rows="2" maxlength="280">${esc(n.resumen || '')}</textarea></div>
       ${rpCampo('nt-etiquetas', 'Etiquetas (separadas por comas)', n.etiquetas, 160, 'diwali, india, luces')}
       <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
@@ -312,7 +313,7 @@ function rpEditorNoticia(caja, n, categorias) {
     bloquear(b, 'Guardando…');
     try {
       rpRespuesta(await llamarAdmin('radioGuardarNoticia', {noticia: {id: n.id || '', titulo: $('#nt-titulo').value, categoria: $('#nt-cat').value, fecha: $('#nt-fecha').value, autor: $('#nt-autor').value,
-        resumen: $('#nt-resumen').value, etiquetas: $('#nt-etiquetas').value, imagen, contenido: $('#nt-cont').value, estado: b.dataset.estado}}));
+        resumen: $('#nt-resumen').value, etiquetas: $('#nt-etiquetas').value, imagen, contenido: $('#nt-cont').value, vence: $('#nt-vence').value, estado: b.dataset.estado}}));
       RP.editarNt = undefined; pintarAdmin();
     } catch (err) { desbloquear(b); avisar(err.message, 'error', 8000); }
   });
