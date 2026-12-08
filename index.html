@@ -1927,7 +1927,7 @@ async function descargarPDF(o, btn, imprimir) {
    ========================================================================== */
 const SECCIONES_ADMIN = {
   eventos: {titulo: 'Boletería y eventos', pestanas: [['eventos', 'Eventos: flyer, información y aforo'], ['ventas', 'Ventas y pagos'], ['ingreso', 'Control de ingreso'], ['contactos', 'Contactos'], ['mensajes', 'Mensajes'], ['datos', 'Base de datos (Excel)']]},
-  inscripciones: {titulo: 'Inscripciones a clases', pestanas: [['inscripciones', 'Clases regulares'], ['semillas', 'Semillas en Movimiento']]},
+  inscripciones: {titulo: 'Inscripciones a clases', pestanas: [['inscripciones', 'Clases regulares'], ['semillas', 'Semillas en Movimiento'], ['estudiantes', 'Estudiantes y mensualidades'], ['asistencia', 'Asistencia'], ['anuncios', 'Anuncios de Mi espacio']]},
   web: {titulo: 'Página web', pestanas: [['comentarios', 'Comentarios y reseñas'], ['blog', 'Blog'], ['encabezado', 'Encabezado'], ['eventospasados', 'Eventos pasados']]},
   emisora: {titulo: 'Barakah Radio', pestanas: [['emisora', 'Panel de la emisora'], ['radioencabezado', 'Encabezado'], ['radioprogramacion', 'Programación'], ['radiopodcasts', 'Podcasts y directos'], ['radionoticias', 'Noticias'], ['radiodedicatorias', 'Dedicatorias'], ['transmitir', 'Transmitir en vivo (RadioBOSS)']]},
   cues: {titulo: 'Cues · Estudio', pestanas: [['cuesvideos', 'Videos de estudio'], ['cuesestudiantes', 'Estudiantes'], ['cuesrevision', 'Revisión de entregas']]},
@@ -1988,7 +1988,7 @@ async function pintarAdmin() {
   caja.onclick = null;
   caja.innerHTML = cargando();
   try {
-    if (ADMIN.seccion === 'inscripciones') { await ({inscripciones: adminInscripciones, semillas: adminSemillas}[ADMIN.pestana] || adminInscripciones)(caja); return; }
+    if (ADMIN.seccion === 'inscripciones') { await ({inscripciones: adminInscripciones, semillas: adminSemillas, estudiantes: adminEstudiantes, asistencia: adminAsistencia, anuncios: adminAnuncios}[ADMIN.pestana] || adminInscripciones)(caja); return; }   // estudiantes-panel.js
     if (ADMIN.seccion === 'web') { await ({comentarios: adminComentarios, blog: adminBlog, encabezado: adminEncabezado, eventospasados: adminEventosPasados}[ADMIN.pestana] || adminComentarios)(caja); if (['comentarios', 'blog'].includes(ADMIN.pestana) && WEB.editar === undefined) cajaRecuperacion(caja); return; }
     if (ADMIN.seccion === 'cues') { await ({cuesvideos: adminCuesVideos, cuesestudiantes: adminCuesEstudiantes, cuesrevision: adminCuesRevision}[ADMIN.pestana] || adminCuesVideos)(caja); return; }
     if (ADMIN.seccion === 'artistas') { await ({artistas: adminArtistas, artsolicitudes: adminArtSolicitudes, artpipeline: adminArtPipeline, artseguridad: adminArtSeguridad}[ADMIN.pestana] || adminArtistas)(caja); return; }
@@ -2318,7 +2318,7 @@ function dialogoPagoIns(x) {
     ${x.alumnaBarakah === 'SI' ? '<p class="nota" style="margin:0 0 14px">Marcó que <b>ya estudia en Barakah</b> (sin matrícula). Verifica que sea alumna o alumno antiguo.</p>' : ''}
     ${x.nivel === 'AVANZADO' ? '<p class="nota" style="margin:0 0 14px">Eligió <b>nivel avanzado</b>: al confirmar queda <b>en evaluación</b> y el correo le explica el proceso.</p>' : ''}
     <div class="campo"><label for="comp-ins">Número o nota del comprobante (opcional)</label><input id="comp-ins" maxlength="120" placeholder="Ej.: M12345678 · 4 nov 9:15 a. m."></div>
-    <p class="nota" style="margin-top:14px">Antes de confirmar, verifica en tu app de ${x.metodo === 'BANCOLOMBIA' ? 'Bancolombia' : 'Nequi'} que el dinero ingresó. Al confirmar se envía la bienvenida al correo y se actualiza el Excel.</p>
+    <p class="nota" style="margin-top:14px">Antes de confirmar, verifica en tu app de ${x.metodo === 'BANCOLOMBIA' ? 'Bancolombia' : 'Nequi'} que el dinero ingresó. Al confirmar se crea su espacio personal (Mi espacio) y se envía el correo de bienvenida con el botón “Ingresar” y su contraseña temporal (vence en 7 días).</p>
     <div class="acciones"><button class="btn btn-sec" type="button" data-cerrar>Cancelar</button><button class="btn btn-dorado" type="button" id="ok-pago-ins">Confirmar y enviar bienvenida</button></div>`);
   $('#ok-pago-ins', m.caja).addEventListener('click', async e => {
     const b = e.currentTarget; bloquear(b, 'Confirmando…');
@@ -4002,5 +4002,6 @@ document.addEventListener('DOMContentLoaded', () => { pintarMarco(); enrutar(); 
 <!-- Módulo de firma electrónica (panel y página pública de firma). Servidor propio: firmas/servidor -->
 <script src="firmas.js?v=11"></script>
 <script src="radio-panel.js?v=3"></script>
+<script src="estudiantes-panel.js?v=1"></script>
 </body>
 </html>
