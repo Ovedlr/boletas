@@ -2455,8 +2455,8 @@ function gvPonerEstilo() {
   #gv{position:fixed;inset:0;z-index:2500;background:#05070f;color:#fff;display:flex;flex-direction:column;height:100vh;height:100dvh;font-family:inherit;overscroll-behavior:contain;touch-action:manipulation}
   #gv *{box-sizing:border-box}
   #gv .gv-esc{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
-  #gv video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
-  #gv video.gv-espejo{transform:scaleX(-1)}
+  #gv video,#gv canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  #gv .gv-espejo{transform:scaleX(-1)}
   #gv .gv-sup{position:absolute;top:0;left:0;right:0;z-index:3;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;background:linear-gradient(#000a,#0000)}
   #gv .gv-btn{border:1px solid #fff6;background:#0009;color:#fff;border-radius:999px;padding:10px 16px;font:inherit;font-weight:600;font-size:.95rem;cursor:pointer;backdrop-filter:blur(8px)}
   #gv .gv-btn:disabled{opacity:.4;cursor:not-allowed}
@@ -2493,14 +2493,16 @@ function grabarConCamara(op = {}) {
     raiz.innerHTML = `
       <div class="gv-esc">
         <video id="gvVivo" playsinline muted autoplay></video>
+        <canvas id="gvLienzo" style="display:none"></canvas>
         <video id="gvRev" playsinline controls style="display:none"></video>
         <div class="gv-sup">
           <button class="gv-btn" id="gvCerrar" type="button" aria-label="Cancelar y cerrar">✕ Cancelar</button>
           <div class="gv-tiempo"><span class="gv-punto"></span><span id="gvT">00:00</span></div>
-          <button class="gv-btn gv-solo-vivo" id="gvGirar" type="button" aria-label="Cambiar entre cámara frontal y trasera">⟲ Cámara</button>
+          <div style="display:flex;gap:8px"><button class="gv-btn gv-solo-vivo" id="gvModo" type="button" aria-label="Cambiar entre video vertical y horizontal">▯ Vertical</button>
+          <button class="gv-btn gv-solo-vivo" id="gvGirar" type="button" aria-label="Cambiar entre cámara frontal y trasera">⟲ Cámara</button></div>
         </div>
         <div class="gv-cuenta" id="gvCuenta" aria-hidden="true"></div>
-        <div class="gv-ayuda gv-solo-vivo gv-bloque" id="gvAyuda">Apoya el celular y deja el cuerpo entero dentro del encuadre. Grábalo como quieres que lo vea el estudiante.</div>
+        <div class="gv-ayuda gv-solo-vivo gv-bloque" id="gvAyuda">Video vertical: apoya el celular y deja el cuerpo entero dentro del encuadre. Grábalo como quieres que lo vea el estudiante.</div>
       </div>
       <div class="gv-inf">
         <button class="gv-rec gv-solo-vivo" id="gvRec" type="button" aria-label="Grabar: empieza una cuenta de 3 segundos"></button>
@@ -2509,12 +2511,12 @@ function grabarConCamara(op = {}) {
         <div class="gv-msg" id="gvMsg" role="status" aria-live="polite" style="flex-basis:100%"></div>
       </div>`;
     document.body.appendChild(raiz);
-    const $g = s => raiz.querySelector(s), vivo = $g('#gvVivo'), rev = $g('#gvRev'), msg = t => { $g('#gvMsg').textContent = t || ''; };
+    const $g = s => raiz.querySelector(s), vivo = $g('#gvVivo'), lien = $g('#gvLienzo'), rev = $g('#gvRev'), msg = t => { $g('#gvMsg').textContent = t || ''; };
     const fondoAntes = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden';
-    let flujo = null, grab = null, trozos = [], cara = 'user', t0 = 0, reloj = null, tope = null, final = null, urlRev = '', bloqueo = null, ocupado = false, cerrado = false, contando = false;
+    let modo = 'v', usaLienzo = false, lienzo = null, ctxL = null, cuadro = 0, salida = null, flujo = null, grab = null, trozos = [], cara = 'user', t0 = 0, reloj = null, tope = null, final = null, urlRev = '', bloqueo = null, ocupado = false, cerrado = false, contando = false;
 
     const mm = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-    const parar = () => { if (flujo) { flujo.getTracks().forEach(t => t.stop()); flujo = null; } vivo.srcObject = null; };
+    const parar = () => { cancelAnimationFrame(cuadro); if (flujo) { flujo.getTracks().forEach(t => t.stop()); flujo = null; } vivo.srcObject = null; };
     const soltarBloqueo = () => { if (bloqueo) { try { bloqueo.release(); } catch {} bloqueo = null; } };
     function cerrar(archivo) {
       if (cerrado) return; cerrado = true;
@@ -2527,15 +2529,27 @@ function grabarConCamara(op = {}) {
     const tecla = e => { if (e.key === 'Escape') cerrar(null); };
     document.addEventListener('keydown', tecla);
 
-    async function abrirCamara() {
-      parar(); msg('Abriendo la cámara…');
-      const vertical = window.innerHeight > window.innerWidth;
-      const video = { facingMode: { ideal: cara }, width: { ideal: vertical ? 720 : 1280 }, height: { ideal: vertical ? 1280 : 720 }, frameRate: { ideal: 30 } };
+    // Pide la cámara. En el celular en vertical se intenta primero un video vertical; si el navegador entrega uno horizontal
+    // se prueba al revés y, si aun así no sale vertical, se recorta el centro (ver preparar()).
+    async function pedir(video) {
       // sin cancelación de eco ni reducción de ruido: así se conserva la música de la clase
       const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+      try { return await navigator.mediaDevices.getUserMedia({ video, audio }); }
+      catch (e1) { if (e1 && (e1.name === 'NotAllowedError' || e1.name === 'SecurityError')) throw e1; return await navigator.mediaDevices.getUserMedia({ video: { facingMode: cara }, audio: true }); }
+    }
+    async function abrirCamara() {
+      parar(); msg('Abriendo la cámara…');
+      const celularVertical = innerHeight > innerWidth && modo === 'v';
+      const intentos = celularVertical ? [{ width: { ideal: 720 }, height: { ideal: 1280 } }, { width: { ideal: 1280 }, height: { ideal: 720 } }, {}] : [{ width: { ideal: 1280 }, height: { ideal: 720 } }];
       try {
-        try { flujo = await navigator.mediaDevices.getUserMedia({ video, audio }); }
-        catch (e1) { if (e1 && (e1.name === 'NotAllowedError' || e1.name === 'SecurityError')) throw e1; flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: cara }, audio: true }); }
+        for (let i = 0; i < intentos.length; i++) {
+          const f = await pedir({ facingMode: { ideal: cara }, frameRate: { ideal: 30 }, ...intentos[i] });
+          if (cerrado) { f.getTracks().forEach(t => t.stop()); return false; }
+          flujo = f;
+          const st = f.getVideoTracks()[0].getSettings ? f.getVideoTracks()[0].getSettings() : {};
+          if (!celularVertical || !st.width || st.height > st.width || i === intentos.length - 1) break;
+          f.getTracks().forEach(t => t.stop()); flujo = null;
+        }
       } catch (e) {
         msg(e && e.name === 'NotAllowedError' ? 'No hay permiso para usar la cámara y el micrófono. Actívalos en los ajustes del navegador y vuelve a intentar.' : 'No se pudo abrir la cámara: ' + ((e && e.message) || 'error desconocido'));
         $g('#gvRec').disabled = true; return false;
@@ -2543,22 +2557,43 @@ function grabarConCamara(op = {}) {
       if (cerrado) { parar(); return false; }
       const pista = flujo.getVideoTracks()[0], ajustes = (pista && pista.getSettings && pista.getSettings()) || {};
       if (ajustes.facingMode) cara = ajustes.facingMode === 'environment' ? 'environment' : 'user';
-      vivo.classList.toggle('gv-espejo', cara === 'user');   // vista de espejo para encuadrarse; el archivo se guarda sin espejo
       vivo.srcObject = flujo; try { await vivo.play(); } catch {}
+      if (!vivo.videoWidth) await new Promise(r => { vivo.onloadedmetadata = r; setTimeout(r, 1500); });
+      preparar();
       $g('#gvRec').disabled = false; msg('');
       return true;
+    }
+    // Decide si se graba la cámara tal cual o un recorte centrado con el formato elegido (vertical 9:16 u horizontal 16:9).
+    // Así el video sale vertical aunque la cámara sea horizontal (computador) o el navegador entregue la imagen acostada.
+    function preparar() {
+      cancelAnimationFrame(cuadro);
+      const vw = vivo.videoWidth || 1280, vh = vivo.videoHeight || 720, ar = modo === 'v' ? 9 / 16 : 16 / 9, arFuente = vw / vh;
+      usaLienzo = Math.abs(arFuente - ar) > 0.08 && (modo === 'v' ? arFuente > 1 : arFuente < 1);
+      const espejo = cara === 'user';
+      vivo.classList.toggle('gv-espejo', espejo); lien.classList.toggle('gv-espejo', espejo);
+      lien.style.display = usaLienzo ? 'block' : 'none'; vivo.style.visibility = usaLienzo ? 'hidden' : 'visible';
+      $g('#gvModo').textContent = modo === 'v' ? '▯ Vertical' : '▭ Horizontal';
+      if (!usaLienzo) return;
+      let sw, sh;
+      if (arFuente > ar) { sh = vh; sw = Math.round(vh * ar); } else { sw = vw; sh = Math.round(vw / ar); }
+      const sx = Math.round((vw - sw) / 2), sy = Math.round((vh - sh) / 2);
+      lien.width = Math.max(2, Math.round(sw / 2) * 2); lien.height = Math.max(2, Math.round(sh / 2) * 2);
+      ctxL = lien.getContext('2d');
+      const dibujar = () => { if (cerrado || !usaLienzo) return; if (vivo.readyState >= 2) ctxL.drawImage(vivo, sx, sy, sw, sh, 0, 0, lien.width, lien.height); cuadro = requestAnimationFrame(dibujar); };
+      dibujar();
     }
 
     const TIPO = GV_TIPOS.find(t => MediaRecorder.isTypeSupported(t)) || '';
     async function empezar() {
       if (ocupado || contando || !flujo) return; contando = true;
-      $g('#gvRec').disabled = true; $g('#gvGirar').disabled = true; $g('#gvAyuda').style.display = 'none';
+      $g('#gvRec').disabled = true; $g('#gvGirar').disabled = true; $g('#gvModo').disabled = true; $g('#gvAyuda').style.display = 'none';
       const c = $g('#gvCuenta'); c.style.display = 'flex';
       for (const n of ['3', '2', '1']) { if (cerrado) return; c.textContent = n; await new Promise(r => setTimeout(r, 1000)); }
       c.style.display = 'none'; contando = false; if (cerrado) return;
       trozos = [];
-      try { grab = new MediaRecorder(flujo, { ...(TIPO ? { mimeType: TIPO } : {}), videoBitsPerSecond: BITS, audioBitsPerSecond: 128000 }); }
-      catch (e) { msg('No se pudo iniciar la grabación: ' + e.message); $g('#gvRec').disabled = false; $g('#gvGirar').disabled = false; return; }
+      salida = usaLienzo ? new MediaStream([...lien.captureStream(30).getVideoTracks(), ...flujo.getAudioTracks()]) : flujo;
+      try { grab = new MediaRecorder(salida, { ...(TIPO ? { mimeType: TIPO } : {}), videoBitsPerSecond: BITS, audioBitsPerSecond: 128000 }); }
+      catch (e) { msg('No se pudo iniciar la grabación: ' + e.message); $g('#gvRec').disabled = false; $g('#gvGirar').disabled = false; $g('#gvModo').disabled = false; return; }
       grab.ondataavailable = e => { if (e.data && e.data.size) trozos.push(e.data); };
       grab.onstop = terminarGrab;
       grab.start(1000); t0 = Date.now(); raiz.classList.add('gv-grabando'); $g('#gvRec').disabled = false;
@@ -2571,19 +2606,19 @@ function grabarConCamara(op = {}) {
     async function terminarGrab() {
       clearInterval(reloj); clearTimeout(tope); soltarBloqueo(); raiz.classList.remove('gv-grabando');
       const ms = Date.now() - t0, tipo = (grab && grab.mimeType) || TIPO || 'video/webm';
-      if (!trozos.length) { msg('La grabación quedó vacía. Intenta de nuevo.'); $g('#gvRec').disabled = false; $g('#gvGirar').disabled = false; return; }
+      if (!trozos.length) { msg('La grabación quedó vacía. Intenta de nuevo.'); $g('#gvRec').disabled = false; $g('#gvGirar').disabled = false; $g('#gvModo').disabled = false; return; }
       let b = new Blob(trozos, { type: tipo });
       if (tipo.includes('webm')) b = await gvFijarDuracion(b, ms);
       final = b; parar();
       if (urlRev) URL.revokeObjectURL(urlRev);
-      urlRev = URL.createObjectURL(b); rev.src = urlRev; rev.style.display = 'block'; vivo.style.display = 'none';
+      urlRev = URL.createObjectURL(b); rev.src = urlRev; rev.style.display = 'block'; vivo.style.display = 'none'; lien.style.display = 'none';
       raiz.className = 'gv-rev'; $g('#gvT').textContent = mm(ms / 1000);
       msg(`Revisa el video (${(b.size / 1048576).toFixed(1)} MB). Si te gusta, pulsa «Usar este video».`);
     }
     async function repetir() {
       rev.pause(); rev.removeAttribute('src'); rev.style.display = 'none'; vivo.style.display = 'block'; final = null;
       if (urlRev) { URL.revokeObjectURL(urlRev); urlRev = ''; }
-      raiz.className = 'gv-vivo'; $g('#gvT').textContent = '00:00'; $g('#gvAyuda').style.display = ''; $g('#gvGirar').disabled = false;
+      raiz.className = 'gv-vivo'; $g('#gvT').textContent = '00:00'; $g('#gvAyuda').style.display = ''; $g('#gvGirar').disabled = false; $g('#gvModo').disabled = false;
       $g('#gvRec').setAttribute('aria-label', 'Grabar: empieza una cuenta de 3 segundos'); await abrirCamara();
     }
     function usar() {
@@ -2598,6 +2633,11 @@ function grabarConCamara(op = {}) {
     });
     $g('#gvRec').addEventListener('click', () => { if (raiz.classList.contains('gv-grabando')) detener(); else empezar(); });
     $g('#gvGirar').addEventListener('click', async () => { if (contando || raiz.classList.contains('gv-grabando')) return; cara = cara === 'user' ? 'environment' : 'user'; await abrirCamara(); });
+    $g('#gvModo').addEventListener('click', async () => {
+      if (contando || raiz.classList.contains('gv-grabando')) return;
+      modo = modo === 'v' ? 'h' : 'v'; $g('#gvAyuda').textContent = (modo === 'v' ? 'Video vertical' : 'Video horizontal') + ': deja el cuerpo entero dentro del encuadre. Grábalo como quieres que lo vea el estudiante.';
+      await abrirCamara();
+    });
     $g('#gvRepetir').addEventListener('click', repetir);
     $g('#gvUsar').addEventListener('click', usar);
     abrirCamara();
