@@ -2394,6 +2394,216 @@ function dialogoReiniciarIns(programa, total) {
    La profesora o el administrador publican aquí los videos de estudio, crean los usuarios de los estudiantes y revisan sus grabaciones.
    Los estudiantes entran en https://albarakah.com.co/estudio/ . Datos: libro "Cues Barakah" y carpeta "Cues Barakah (videos)" en Drive.
    Acciones del servidor: admin_cues_* (archivo servidor/Cues.gs del repo barakahco). */
+// ================= Grabador de video con la cámara (para la profesora) =================
+// Autónomo: no depende del resto de la app (se copia igual al panel de Barakah).
+// grabarConCamara() abre una pantalla completa con la cámara, graba y devuelve un File listo para subir (o null si se cancela).
+// Pensado para el celular en vertical: la pantalla ocupa todo el alto visible y el video sale en el formato del dispositivo.
+const GV_TIPOS = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.4d002a,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+  'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+const gvPuedeGrabar = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+
+// Los WebM que graba el navegador no traen la duración: sin ella el video no se puede adelantar ni medir.
+// Se escribe la duración en la cabecera (solo se lee el comienzo del archivo). Si algo no cuadra, se deja el archivo como está.
+async function gvFijarDuracion(blob, ms) {
+  try {
+    const cab = new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
+    const largo = b => { let l = 1, m = 0x80; while (l <= 8 && !(b & m)) { l++; m >>= 1; } return l; };
+    const id = p => { const l = largo(cab[p]); let v = 0; for (let i = 0; i < l; i++) v = v * 256 + cab[p + i]; return { v, l }; };
+    const tam = p => {
+      const l = largo(cab[p]); let v = cab[p] & (0xff >> l), todo = v === (0xff >> l);
+      for (let i = 1; i < l; i++) { v = v * 256 + cab[p + i]; if (cab[p + i] !== 0xff) todo = false; }
+      return { v, l, desconocido: todo };
+    };
+    const poner = (a, p, l, v) => { for (let i = l - 1; i >= 0; i--) { a[p + i] = v % 256; v = Math.floor(v / 256); } a[p] |= 0x80 >> (l - 1); };
+    let p = 0;
+    const e = id(p); if (e.v !== 0x1A45DFA3) return blob;
+    const te = tam(p + e.l); p += e.l + te.l + te.v;
+    const s = id(p); if (s.v !== 0x18538067) return blob;
+    const ts = tam(p + s.l); const segTam = p + s.l, ini = p + s.l + ts.l;
+    let q = ini, info = null;
+    while (q < cab.length - 16) {
+      const i = id(q), t = tam(q + i.l); if (t.desconocido) return blob;
+      if (i.v === 0x114D9B74 || i.v === 0x1F43B675) return blob;   // con índice de posiciones o ya en los cuadros: no se toca
+      if (i.v === 0x1549A966) { info = { tamPos: q + i.l, tamL: t.l, ini: q + i.l + t.l, tam: t.v }; break; }
+      q += i.l + t.l + t.v;
+    }
+    if (!info || info.ini + info.tam > cab.length) return blob;
+    // escala de tiempo (por defecto 1 ms) y duración existente
+    let escala = 1000000, k = info.ini;
+    while (k < info.ini + info.tam) {
+      const i = id(k), t = tam(k + i.l), c = k + i.l + t.l;
+      if (i.v === 0x2AD7B1) { escala = 0; for (let j = 0; j < t.v; j++) escala = escala * 256 + cab[c + j]; }
+      if (i.v === 0x4489) return blob;   // ya trae duración
+      k = c + t.v;
+    }
+    const ticks = ms * 1000000 / escala;
+    const dur = new Uint8Array(11); dur[0] = 0x44; dur[1] = 0x89; dur[2] = 0x88; new DataView(dur.buffer).setFloat64(3, ticks);
+    const nuevoTam = info.tam + 11;
+    if (nuevoTam >= Math.pow(2, 7 * info.tamL) - 1) return blob;
+    const fin = info.ini + info.tam, salida = new Uint8Array(cab.length + 11);
+    salida.set(cab.subarray(0, fin), 0); salida.set(dur, fin); salida.set(cab.subarray(fin), fin + 11);
+    poner(salida, info.tamPos, info.tamL, nuevoTam);
+    if (!ts.desconocido) { if (ts.v + 11 >= Math.pow(2, 7 * ts.l) - 1) return blob; poner(salida, segTam, ts.l, ts.v + 11); }
+    return new Blob([salida, blob.slice(65536)], { type: blob.type });
+  } catch { return blob; }
+}
+
+let gvEstilo = false;
+function gvPonerEstilo() {
+  if (gvEstilo) return; gvEstilo = true;
+  document.head.appendChild(Object.assign(document.createElement('style'), { textContent: `
+  #gv{position:fixed;inset:0;z-index:2500;background:#05070f;color:#fff;display:flex;flex-direction:column;height:100vh;height:100dvh;font-family:inherit;overscroll-behavior:contain;touch-action:manipulation}
+  #gv *{box-sizing:border-box}
+  #gv .gv-esc{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
+  #gv video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  #gv video.gv-espejo{transform:scaleX(-1)}
+  #gv .gv-sup{position:absolute;top:0;left:0;right:0;z-index:3;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;background:linear-gradient(#000a,#0000)}
+  #gv .gv-btn{border:1px solid #fff6;background:#0009;color:#fff;border-radius:999px;padding:10px 16px;font:inherit;font-weight:600;font-size:.95rem;cursor:pointer;backdrop-filter:blur(8px)}
+  #gv .gv-btn:disabled{opacity:.4;cursor:not-allowed}
+  #gv .gv-btn.gv-prim{background:var(--gv-primario,#faba2f);color:#1a1020;border-color:transparent}
+  #gv .gv-tiempo{font-weight:700;font-variant-numeric:tabular-nums;background:#0009;border-radius:999px;padding:8px 14px;display:flex;align-items:center;gap:8px}
+  #gv .gv-punto{width:10px;height:10px;border-radius:50%;background:#ff2e4d;visibility:hidden}
+  #gv.gv-grabando .gv-punto{visibility:visible;animation:gvp 1s steps(2) infinite}
+  @keyframes gvp{50%{opacity:0}}
+  #gv .gv-cuenta{position:absolute;inset:0;z-index:4;display:none;align-items:center;justify-content:center;font-size:7rem;font-weight:800;background:#0006;text-shadow:0 0 30px #000}
+  #gv .gv-ayuda{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;text-align:center;font-size:.9rem;text-shadow:0 1px 6px #000}
+  #gv .gv-inf{padding:12px 14px calc(env(safe-area-inset-bottom) + 14px);background:#05070f;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+  #gv .gv-rec{width:74px;height:74px;border-radius:50%;border:4px solid #fffd;cursor:pointer;background:radial-gradient(circle at 35% 30%,#ff6b81,#e0002a);box-shadow:0 0 0 5px #ff2e4d40;transition:border-radius .2s}
+  #gv.gv-grabando .gv-rec{border-radius:20px}
+  #gv .gv-rec:disabled{opacity:.4}
+  #gv .gv-msg{padding:0 16px;text-align:center;font-size:.95rem;min-height:1.3em}
+  #gv .gv-solo-rev,#gv .gv-solo-vivo{display:none}
+  #gv.gv-vivo .gv-solo-vivo{display:flex}
+  #gv.gv-rev .gv-solo-rev{display:flex}
+  #gv.gv-vivo .gv-solo-vivo.gv-bloque{display:block}
+  @media (orientation:landscape) and (max-height:520px){
+    #gv{flex-direction:row}
+    #gv .gv-inf{flex-direction:column;width:140px;padding:10px calc(env(safe-area-inset-right) + 10px) 10px 10px}
+  }
+  @media (prefers-reduced-motion:reduce){#gv *{animation:none!important;transition:none!important}}
+` }));
+}
+
+function grabarConCamara(op = {}) {
+  const MAX_S = op.maxSegundos || 360, BITS = op.bitrate || 3000000;
+  return new Promise(resolver => {
+    if (!gvPuedeGrabar()) { alert('Este navegador no permite grabar con la cámara. Usa Chrome, Edge o Safari actualizados, o sube un video ya grabado.'); resolver(null); return; }
+    gvPonerEstilo();
+    const raiz = document.createElement('div'); raiz.id = 'gv'; raiz.className = 'gv-vivo'; raiz.setAttribute('role', 'dialog'); raiz.setAttribute('aria-modal', 'true'); raiz.setAttribute('aria-label', 'Grabar video con la cámara');
+    raiz.innerHTML = `
+      <div class="gv-esc">
+        <video id="gvVivo" playsinline muted autoplay></video>
+        <video id="gvRev" playsinline controls style="display:none"></video>
+        <div class="gv-sup">
+          <button class="gv-btn" id="gvCerrar" type="button" aria-label="Cancelar y cerrar">✕ Cancelar</button>
+          <div class="gv-tiempo"><span class="gv-punto"></span><span id="gvT">00:00</span></div>
+          <button class="gv-btn gv-solo-vivo" id="gvGirar" type="button" aria-label="Cambiar entre cámara frontal y trasera">⟲ Cámara</button>
+        </div>
+        <div class="gv-cuenta" id="gvCuenta" aria-hidden="true"></div>
+        <div class="gv-ayuda gv-solo-vivo gv-bloque" id="gvAyuda">Apoya el celular y deja el cuerpo entero dentro del encuadre. Grábalo como quieres que lo vea el estudiante.</div>
+      </div>
+      <div class="gv-inf">
+        <button class="gv-rec gv-solo-vivo" id="gvRec" type="button" aria-label="Grabar: empieza una cuenta de 3 segundos"></button>
+        <button class="gv-btn gv-solo-rev" id="gvRepetir" type="button">↺ Grabar de nuevo</button>
+        <button class="gv-btn gv-prim gv-solo-rev" id="gvUsar" type="button">✔ Usar este video</button>
+        <div class="gv-msg" id="gvMsg" role="status" aria-live="polite" style="flex-basis:100%"></div>
+      </div>`;
+    document.body.appendChild(raiz);
+    const $g = s => raiz.querySelector(s), vivo = $g('#gvVivo'), rev = $g('#gvRev'), msg = t => { $g('#gvMsg').textContent = t || ''; };
+    const fondoAntes = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden';
+    let flujo = null, grab = null, trozos = [], cara = 'user', t0 = 0, reloj = null, tope = null, final = null, urlRev = '', bloqueo = null, ocupado = false, cerrado = false, contando = false;
+
+    const mm = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+    const parar = () => { if (flujo) { flujo.getTracks().forEach(t => t.stop()); flujo = null; } vivo.srcObject = null; };
+    const soltarBloqueo = () => { if (bloqueo) { try { bloqueo.release(); } catch {} bloqueo = null; } };
+    function cerrar(archivo) {
+      if (cerrado) return; cerrado = true;
+      clearInterval(reloj); clearTimeout(tope); soltarBloqueo();
+      if (grab && grab.state !== 'inactive') { grab.onstop = null; try { grab.stop(); } catch {} }
+      parar(); if (urlRev) URL.revokeObjectURL(urlRev);
+      document.removeEventListener('keydown', tecla); document.documentElement.style.overflow = fondoAntes; raiz.remove();
+      resolver(archivo || null);
+    }
+    const tecla = e => { if (e.key === 'Escape') cerrar(null); };
+    document.addEventListener('keydown', tecla);
+
+    async function abrirCamara() {
+      parar(); msg('Abriendo la cámara…');
+      const vertical = window.innerHeight > window.innerWidth;
+      const video = { facingMode: { ideal: cara }, width: { ideal: vertical ? 720 : 1280 }, height: { ideal: vertical ? 1280 : 720 }, frameRate: { ideal: 30 } };
+      // sin cancelación de eco ni reducción de ruido: así se conserva la música de la clase
+      const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+      try {
+        try { flujo = await navigator.mediaDevices.getUserMedia({ video, audio }); }
+        catch (e1) { if (e1 && (e1.name === 'NotAllowedError' || e1.name === 'SecurityError')) throw e1; flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: cara }, audio: true }); }
+      } catch (e) {
+        msg(e && e.name === 'NotAllowedError' ? 'No hay permiso para usar la cámara y el micrófono. Actívalos en los ajustes del navegador y vuelve a intentar.' : 'No se pudo abrir la cámara: ' + ((e && e.message) || 'error desconocido'));
+        $g('#gvRec').disabled = true; return false;
+      }
+      if (cerrado) { parar(); return false; }
+      const pista = flujo.getVideoTracks()[0], ajustes = (pista && pista.getSettings && pista.getSettings()) || {};
+      if (ajustes.facingMode) cara = ajustes.facingMode === 'environment' ? 'environment' : 'user';
+      vivo.classList.toggle('gv-espejo', cara === 'user');   // vista de espejo para encuadrarse; el archivo se guarda sin espejo
+      vivo.srcObject = flujo; try { await vivo.play(); } catch {}
+      $g('#gvRec').disabled = false; msg('');
+      return true;
+    }
+
+    const TIPO = GV_TIPOS.find(t => MediaRecorder.isTypeSupported(t)) || '';
+    async function empezar() {
+      if (ocupado || contando || !flujo) return; contando = true;
+      $g('#gvRec').disabled = true; $g('#gvGirar').disabled = true; $g('#gvAyuda').style.display = 'none';
+      const c = $g('#gvCuenta'); c.style.display = 'flex';
+      for (const n of ['3', '2', '1']) { if (cerrado) return; c.textContent = n; await new Promise(r => setTimeout(r, 1000)); }
+      c.style.display = 'none'; contando = false; if (cerrado) return;
+      trozos = [];
+      try { grab = new MediaRecorder(flujo, { ...(TIPO ? { mimeType: TIPO } : {}), videoBitsPerSecond: BITS, audioBitsPerSecond: 128000 }); }
+      catch (e) { msg('No se pudo iniciar la grabación: ' + e.message); $g('#gvRec').disabled = false; $g('#gvGirar').disabled = false; return; }
+      grab.ondataavailable = e => { if (e.data && e.data.size) trozos.push(e.data); };
+      grab.onstop = terminarGrab;
+      grab.start(1000); t0 = Date.now(); raiz.classList.add('gv-grabando'); $g('#gvRec').disabled = false;
+      $g('#gvRec').setAttribute('aria-label', 'Detener la grabación'); msg('Grabando… pulsa el botón rojo para detener.');
+      reloj = setInterval(() => { $g('#gvT').textContent = mm((Date.now() - t0) / 1000); }, 250);
+      tope = setTimeout(detener, MAX_S * 1000);
+      try { if (navigator.wakeLock) bloqueo = await navigator.wakeLock.request('screen'); } catch {}
+    }
+    function detener() { if (grab && grab.state === 'recording') { $g('#gvRec').disabled = true; msg('Guardando el video…'); grab.stop(); } }
+    async function terminarGrab() {
+      clearInterval(reloj); clearTimeout(tope); soltarBloqueo(); raiz.classList.remove('gv-grabando');
+      const ms = Date.now() - t0, tipo = (grab && grab.mimeType) || TIPO || 'video/webm';
+      if (!trozos.length) { msg('La grabación quedó vacía. Intenta de nuevo.'); $g('#gvRec').disabled = false; $g('#gvGirar').disabled = false; return; }
+      let b = new Blob(trozos, { type: tipo });
+      if (tipo.includes('webm')) b = await gvFijarDuracion(b, ms);
+      final = b; parar();
+      if (urlRev) URL.revokeObjectURL(urlRev);
+      urlRev = URL.createObjectURL(b); rev.src = urlRev; rev.style.display = 'block'; vivo.style.display = 'none';
+      raiz.className = 'gv-rev'; $g('#gvT').textContent = mm(ms / 1000);
+      msg(`Revisa el video (${(b.size / 1048576).toFixed(1)} MB). Si te gusta, pulsa «Usar este video».`);
+    }
+    async function repetir() {
+      rev.pause(); rev.removeAttribute('src'); rev.style.display = 'none'; vivo.style.display = 'block'; final = null;
+      if (urlRev) { URL.revokeObjectURL(urlRev); urlRev = ''; }
+      raiz.className = 'gv-vivo'; $g('#gvT').textContent = '00:00'; $g('#gvAyuda').style.display = ''; $g('#gvGirar').disabled = false;
+      $g('#gvRec').setAttribute('aria-label', 'Grabar: empieza una cuenta de 3 segundos'); await abrirCamara();
+    }
+    function usar() {
+      if (!final) return;
+      const d = new Date(), p = n => String(n).padStart(2, '0'), ext = (final.type || '').includes('mp4') ? 'mp4' : 'webm';
+      cerrar(new File([final], `video-grabado-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.${ext}`, { type: (final.type || '').split(';')[0] || 'video/' + ext }));
+    }
+
+    $g('#gvCerrar').addEventListener('click', () => {
+      if (raiz.classList.contains('gv-grabando') && !confirm('Se perderá lo que llevas grabado. ¿Cancelar la grabación?')) return;
+      cerrar(null);
+    });
+    $g('#gvRec').addEventListener('click', () => { if (raiz.classList.contains('gv-grabando')) detener(); else empezar(); });
+    $g('#gvGirar').addEventListener('click', async () => { if (contando || raiz.classList.contains('gv-grabando')) return; cara = cara === 'user' ? 'environment' : 'user'; await abrirCamara(); });
+    $g('#gvRepetir').addEventListener('click', repetir);
+    $g('#gvUsar').addEventListener('click', usar);
+    abrirCamara();
+  });
+}
+
 const CUES = {estado: 'PENDIENTE', habilidades: {precision: 'Precisión', ritmo: 'Ritmo', sincronia: 'Sincronía', agilidad: 'Agilidad', memoria: 'Memoria', disociacion: 'Disociación corporal', retencion: 'Retención rítmica'}, maxMB: 250};
 const cuesMB = n => (Number(n || 0) / 1048576).toFixed(1).replace('.', ',') + ' MB';
 const cuesChip = e => e === 'APROBADO' ? '<span class="chip chip-ok">Aprobada</span>' : e === 'REPETIR' ? '<span class="chip chip-mal">Para repetir</span>' : '<span class="chip chip-aviso">Pendiente de revisión</span>';
@@ -2440,6 +2650,7 @@ async function adminCuesVideos(caja) {
     <form class="tarjeta form-grid" id="cv-form" novalidate>
       <h3 style="margin:0">Publicar un video de estudio</h3>
       <div class="campo"><label for="cv-archivo">Video</label><input id="cv-archivo" type="file" accept="video/*"><small class="mini secundario" id="cv-peso"></small></div>
+      <div class="campo"><button class="btn btn-sec" type="button" id="cv-grabar">🎥 Grabar con la cámara</button><small class="mini secundario">O grábalo aquí mismo con la cámara del celular o del computador (hasta 6 minutos).</small></div>
       <div class="campo"><label for="cv-titulo">Título</label><input id="cv-titulo" maxlength="120" placeholder="Ej.: Frase 1 · brazos y cadera"></div>
       <div class="campo"><label for="cv-hab">Habilidad que trabaja</label><select id="cv-hab">${Object.entries(CUES.habilidades).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
       <div class="campo"><label for="cv-nivel">Nivel</label><select id="cv-nivel"><option>Básico</option><option>Intermedio</option><option>Avanzado</option></select></div>
@@ -2451,6 +2662,11 @@ async function adminCuesVideos(caja) {
   $('#cv-lista', caja).innerHTML = lista.map(v => `<article class="tarjeta" style="margin:0;display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;align-items:center">
       <div><b>${esc(v.titulo)}</b><div class="mini secundario">${esc([CUES.habilidades[v.habilidad], v.nivel, v.curso ? 'Curso: ' + v.curso : 'Todos los cursos', cuesMB(v.tamano), fechaHora(v.creado)].filter(Boolean).join(' · '))}</div>${v.descripcion ? `<div class="mini">${esc(v.descripcion)}</div>` : ''}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sec btn-peq" type="button" data-ver="${esc(v.id)}">▶ Ver</button><button class="btn btn-peligro btn-peq" type="button" data-arch="${esc(v.id)}">Archivar</button></div></article>`).join('') || '<div class="nota">Aún no has publicado videos de estudio.</div>';
+  const cvGrabar = $('#cv-grabar', caja); if (!gvPuedeGrabar()) cvGrabar.closest('.campo').style.display = 'none';
+  cvGrabar.addEventListener('click', async () => {
+    const f = await grabarConCamara(); if (!f) return;
+    const dt = new DataTransfer(); dt.items.add(f); const inp = $('#cv-archivo', caja); inp.files = dt.files; inp.dispatchEvent(new Event('change', {bubbles: true}));
+  });
   $('#cv-archivo', caja).addEventListener('change', e => { const f = e.target.files[0]; if (f && !$('#cv-titulo', caja).value) $('#cv-titulo', caja).value = f.name.replace(/\.[^.]+$/, ''); const av = $('#cv-peso', caja); if (!f) { av.textContent = ''; return; } av.textContent = f.size > 40 * 1048576 ? `Este video pesa ${cuesMB(f.size)}. Los estudiantes lo descargan en cada práctica: para que cargue rápido conviene que pese menos de 40 MB (exporta a 720p, unos 2 a 3 Mbps).` : `Peso: ${cuesMB(f.size)}. Está bien para descargar rápido.`; });
   $('#cv-form', caja).addEventListener('submit', async e => {
     e.preventDefault(); const f = $('#cv-archivo', caja).files[0], b = $('button[type=submit]', e.target);
