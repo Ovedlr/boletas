@@ -3417,7 +3417,7 @@ async function subirImagenWebPanel(file, carpeta, max = 2000) {
   const dataUrl = await prepararImagen(file, max);
   return MODO_DEMO ? dataUrl : llamarAdmin('subirImagenWeb', {nombre: file.name, tipo: 'image/jpeg', base64: dataUrl.split(',')[1], carpeta});
 }
-/* Marca de agua "Barakah.co" al centro (solo fotos nuevas de Eventos pasados). Guarda el original sin marca en una carpeta privada. */
+/* Marca de agua "Barakah.co" al centro (fotos nuevas de Eventos pasados y del carrusel de inicio). Guarda el original sin marca en una carpeta privada. */
 async function ponerMarcaAgua(dataUrl) {
   try { await document.fonts.load('700 40px Cinzel'); } catch (e) {}
   const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo leer la imagen.')); i.src = dataUrl; });
@@ -3502,12 +3502,12 @@ async function adminEncabezado(caja) {
   $('#car-lista').addEventListener('change', async ev => {
     const inp = ev.target.closest('[data-cambiar]'); if (!inp) return; const f = inp.files[0], k = +inp.dataset.cambiar; if (!f) return;
     const l = inp.parentElement; l.style.opacity = .6; leerCar();
-    try { imgs[k].url = await subirImagenWebPanel(f, 'Encabezado', 2400); pintarCar(); avisar('Imagen cambiada. Pulsa Publicar para verla en la página.', 'ok'); }
+    try { imgs[k].url = await subirFotoConMarca(f, 'Encabezado', 2400); pintarCar(); avisar('Imagen cambiada. Pulsa Publicar para verla en la página.', 'ok'); }
     catch (err) { avisar(err.message, 'error'); l.style.opacity = 1; inp.value = ''; }
   });
   $('#car-add').addEventListener('change', async ev => {
     const files = [...ev.target.files].slice(0, 5 - imgs.length); const l = ev.target.parentElement; l.style.opacity = .6; leerCar();
-    for (const f of files) { try { imgs.push({url: await subirImagenWebPanel(f, 'Encabezado', 2400), titulo: '', texto: '', boton: '', enlace: '', alt: ''}); pintarCar(); } catch (err) { avisar(err.message, 'error'); } }
+    for (const f of files) { try { imgs.push({url: await subirFotoConMarca(f, 'Encabezado', 2400), titulo: '', texto: '', boton: '', enlace: '', alt: ''}); pintarCar(); } catch (err) { avisar(err.message, 'error'); } }
     if (ev.target.files.length > files.length) avisar('El carrusel admite máximo 5 imágenes.', 'error');
     l.style.opacity = 1; ev.target.value = '';
   });
