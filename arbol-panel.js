@@ -232,11 +232,30 @@ async function arbAjustes(caja) {
         <span class="mini secundario">Debe ser público. El contador suma las descargas de todos los archivos publicados.</span></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Guardar</button>
         ${d.hoja ? `<a class="btn btn-sec" href="${esc(d.hoja)}" target="_blank" rel="noopener">Abrir la hoja de datos</a>` : ''}</div>
-      <p class="mini secundario" style="margin:0">Servidor Árbol Barakah v${esc(d.version)}.</p></form>`;
+      <p class="mini secundario" style="margin:0">Servidor Árbol Barakah v${esc(d.version)}.</p></form>
+    <div class="tarjeta" style="margin-top:16px"><h3 style="margin-top:0">Datos de prueba</h3>
+      <p class="mini secundario">Borra los equipos registrados y el diario de uso, con copia previa. No borra los mensajes.</p>
+      <button class="btn btn-sec" type="button" id="arb-reiniciar">Reiniciar datos de prueba</button></div>`;
   $('#arb-aj', caja).addEventListener('submit', async e => {
     e.preventDefault(); const b = $('button[type=submit]', e.target); bloquear(b, 'Guardando…');
     try { const r = await ArbolApi.llamar('ajustes', {githubRepo: $('#arb-repo', caja).value}); avisar(r.mensaje, 'ok'); }
     catch (err) { avisar(err.message, 'error'); }
     desbloquear(b);
+  });
+  $('#arb-reiniciar', caja).addEventListener('click', () => arbReiniciarPruebas(caja));
+}
+function arbReiniciarPruebas(caja) {
+  const {caja: mc, cerrar} = abrirModal(`<h2>Reiniciar datos de prueba</h2>
+    <p>Se borran los equipos registrados y el diario de uso. Antes se guarda una copia en pestañas nuevas de la hoja.</p>
+    <p class="mini secundario">Los mensajes no se tocan. Las descargas de GitHub no se borran desde aquí: las lleva GitHub.</p>
+    <div class="campo"><label for="arb-clave-reinicio">Clave de administrador</label>
+      <input id="arb-clave-reinicio" type="password" autocomplete="current-password"></div>
+    <div class="acciones"><button class="btn btn-sec" type="button" data-cerrar>Cancelar</button><button class="btn" type="button" id="arb-si-reinicio">Reiniciar</button></div>`);
+  $('#arb-si-reinicio', mc).addEventListener('click', async e => {
+    const b = e.currentTarget; bloquear(b, 'Reiniciando…');
+    try {
+      const r = await ArbolApi.llamar('reiniciarPruebas', {clave: $('#arb-clave-reinicio', mc).value});
+      avisar(r.mensaje, 'ok'); cerrar(); await arbAjustes(caja);
+    } catch (err) { avisar(err.message, 'error'); desbloquear(b); }
   });
 }
