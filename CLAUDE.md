@@ -14,6 +14,7 @@ Responde y comenta en español. Sé breve: muestra solo los cambios, no repitas 
 - `index.html`: toda la aplicación en un solo archivo (unos 400 KB).
   **No lo leas completo**: busca con grep la sección que necesitas y lee solo esas líneas.
 - `estudiantes-panel.js`: pestañas Estudiantes y mensualidades, Asistencia y Anuncios (Mi espacio). Servidor: `servidor/Estudiantes.gs` del repo `Ovedlr/barakahco`.
+- `arbol-panel.js`: sección Árbol de Navidad (mensajes de la app de escritorio, descargas y uso). Servidor: Apps Script independiente "Árbol Barakah" (`servidor/arbol` del repo `Ovedlr/barakahco`, ver `servidor/ARBOL_INSTRUCCIONES.md`). `ARBOL_CONFIG.API_URL` vacío = muestra las instrucciones de instalación.
 - `logo-redondo.png` (principal) y `logo-horizontal.png` (pie, con eslogan).
 
 ## Reglas de negocio (no cambiar sin aprobación de Oved)
