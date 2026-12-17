@@ -8,7 +8,7 @@
 'use strict';
 const ARBOL_CONFIG = {
   /* URL /exec del servidor "Árbol Barakah". Vacío = el módulo muestra las instrucciones de instalación. No es un secreto. */
-  API_URL: ''
+  API_URL: 'https://script.google.com/macros/s/AKfycbyJQGNbmEmSgc7DeTihQcUYNfRa0GoChsjRrWjSRYmJNy43Y5nxvO7Dmvm0TZBuRds_/exec'
 };
 const ARB = {datos: null, editar: null};
 
