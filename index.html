@@ -2201,8 +2201,8 @@ function dialogoCompartir(o, medios, resumen) {
 
 /* ---------- Inscripciones: clases regulares y Semillas en Movimiento ---------- */
 const ESTADO_INS = {ESPERANDO_PAGO: ['Esperando pago', 'chip-aviso'], EVALUACION: ['En evaluación', 'chip-oro'], ACTIVA: ['Activa', 'chip-ok'], NUEVA: ['Nueva', 'chip-aviso'], RETIRADA: ['Retirada', ''], ANULADA: ['Anulada', 'chip-mal']};
-const NIVEL_INS = {BASICO: 'Nivel básico · Martes 7:00 p. m.', AVANZADO: 'Nivel avanzado · Jueves 7:00 p. m.'};
-const NIVEL_CORTO = {BASICO: 'Básico', AVANZADO: 'Avanzado'};
+const NIVEL_INS = {BASICO: 'Nivel básico · Martes 7:00 p. m.', AVANZADO: 'Nivel avanzado · Jueves 7:00 p. m.', PERSONALIZADA: 'Formación personalizada · Horario a convenir'};
+const NIVEL_CORTO = {BASICO: 'Básico', AVANZADO: 'Avanzado', PERSONALIZADA: 'Personalizada'};
 const INS = {filtro: '', estado: ''};
 function barraFormulario(v, programa) {
   const nombre = programa === 'SEMILLAS' ? 'Semillas en Movimiento' : 'clases regulares';
@@ -2247,14 +2247,17 @@ async function abrirHojaIns(btn) {
 
 async function adminInscripciones(caja) {
   const v = await llamarAdmin('inscripciones', {programa: 'CLASES'}), c = v.cuenta || {};
-  const porPagar = v.lista.filter(x => x.estado === 'ESPERANDO_PAGO'), enEval = v.lista.filter(x => x.estado === 'EVALUACION');
+  const porPagar = v.lista.filter(x => x.estado === 'ESPERANDO_PAGO'), enEval = v.lista.filter(x => x.estado === 'EVALUACION'), vencidas = porPagar.filter(x => x.vencida);
   caja.innerHTML = `${barraFormulario(v, 'CLASES')}<div class="nota" style="margin-bottom:16px">Inscripciones del formulario <a href="https://albarakah.com.co/inscripciones" target="_blank" rel="noopener">albarakah.com.co/inscripciones</a>. Se guardan en la hoja <b>“Inscripciones Barakah”</b> de Drive y su copia en Excel.</div>
     <div class="kpis">
       <div class="kpi"><small>Esperando pago</small><b>${c.ESPERANDO_PAGO || 0}</b></div><div class="kpi"><small>En evaluación</small><b>${c.EVALUACION || 0}</b></div>
       <div class="kpi"><small>Activas</small><b>${c.ACTIVA || 0}</b></div><div class="kpi"><small>Básico (martes)</small><b>${(v.porNivel || {}).BASICO || 0}</b></div>
-      <div class="kpi"><small>Avanzado (jueves)</small><b>${(v.porNivel || {}).AVANZADO || 0}</b></div><div class="kpi"><small>Recaudo confirmado</small><b>${v.recaudo ? pesos(v.recaudo) : '$0'}</b></div></div>
+      <div class="kpi"><small>Avanzado (jueves)</small><b>${(v.porNivel || {}).AVANZADO || 0}</b></div><div class="kpi"><small>Personalizada</small><b>${(v.porNivel || {}).PERSONALIZADA || 0}</b></div><div class="kpi"><small>Recaudo confirmado</small><b>${v.recaudo ? pesos(v.recaudo) : '$0'}</b></div></div>
+    ${vencidas.length ? `<div class="pendientes" id="ins-vencidas"><h2 style="font-size:1.15rem;margin-bottom:6px">Más de ${v.plazoPagoDias || 15} días sin pagar (${vencidas.length})</h2><p class="mini secundario" style="margin:0 0 6px">Decide si la contactas o la anulas. Mientras siga en espera, la persona recibe un recordatorio por correo cada 8 días; al anularla se detienen.</p>
+      ${vencidas.map(x => `<div class="pendiente"><div><b>${esc(x.referencia)}</b> · ${esc(x.nombre)}<br><span class="mini secundario">venció el ${esc(fechaCorta(x.vence))} · ${x.recordatorios === 1 ? '1 recordatorio enviado' : (x.recordatorios || 0) + ' recordatorios enviados'} · ${pesos(x.total)}</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sec btn-peq" data-acc="wa" data-ref="${esc(x.referencia)}">Contactar por WhatsApp</button><button class="btn btn-peligro btn-peq" data-acc="anular" data-ref="${esc(x.referencia)}">Anular</button></div></div>`).join('')}</div>` : ''}
     ${porPagar.length ? `<div class="pendientes"><h2 style="font-size:1.15rem;margin-bottom:6px">Pagos por confirmar (${porPagar.length})</h2><p class="mini secundario" style="margin:0 0 6px">Cuando llegue el comprobante por WhatsApp con la referencia, verifica en tu app que el dinero ingresó y confirma: se envía la bienvenida al correo y se actualiza el Excel.</p>
-      ${porPagar.map(x => `<div class="pendiente"><div><b>${esc(x.referencia)}</b> · ${esc(x.nombre)}<br><span class="mini secundario">${esc(NOMBRE_METODO[x.metodo] || x.metodo)} · ${esc(NIVEL_CORTO[x.nivel] || x.nivel)} · ${x.alumnaBarakah === 'SI' ? 'alumna antigua' : 'nueva (con matrícula)'} · ${esc(fechaHora(x.creada))}</span></div>
+      ${porPagar.map(x => `<div class="pendiente"><div><b>${esc(x.referencia)}</b> · ${esc(x.nombre)}<br><span class="mini secundario">${esc(NOMBRE_METODO[x.metodo] || x.metodo)} · ${esc(NIVEL_CORTO[x.nivel] || x.nivel)} · ${x.alumnaBarakah === 'SI' ? 'alumna antigua' : 'nueva (con matrícula)'} · ${esc(fechaHora(x.creada))}${x.vence && !x.vencida ? ' · puede pagar hasta el ' + esc(fechaCorta(x.vence)) : ''}</span></div>
         <div style="display:flex;gap:8px;align-items:center"><b class="titulo" style="color:var(--color-brillo);margin:0">${pesos(x.total)}</b><button class="btn btn-peq" data-acc="pagar" data-ref="${esc(x.referencia)}">Confirmar pago</button></div></div>`).join('')}</div>` : ''}
     ${enEval.length ? `<div class="pendientes"><h2 style="font-size:1.15rem;margin-bottom:6px">Evaluación de nivel avanzado (${enEval.length})</h2><p class="mini secundario" style="margin:0 0 6px">Después de la evaluación de conocimiento e interpretación dancística, aprueba el nivel avanzado o ubica a la persona en el básico. La inscripción queda activa.</p>
       ${enEval.map(x => `<div class="pendiente"><div><b>${esc(x.referencia)}</b> · ${esc(x.nombre)}<br><span class="mini secundario">${esc(x.edad)} años · ${esc(x.telefono)}</span></div>
@@ -2302,6 +2305,13 @@ async function adminInscripciones(caja) {
         : `Hola ${pn}, te escribimos de la Corporación Cultural y Artística Barakah.`;
       return waIns(x.menor === 'SI' ? x.acudienteTelefono : x.telefono, t);
     }
+    if (b.dataset.acc === 'anular') {
+      if (b.dataset.seguro !== 'si') { b.dataset.seguro = 'si'; b.textContent = '¿Anular? Pulsa otra vez'; return; }
+      bloquear(b, '…');
+      try { await llamarAdmin('actualizarInscripcion', {programa: 'CLASES', referencia: x.referencia, estado: 'ANULADA'}); avisar(`Inscripción ${x.referencia} anulada. Queda en el historial.`, 'ok', 6000); pintarAdmin(); }
+      catch (err) { desbloquear(b); avisar(err.message, 'error', 7000); }
+      return;
+    }
     if (b.dataset.acc === 'nivel') {
       bloquear(b, '…');
       try { await llamarAdmin('actualizarInscripcion', {programa: 'CLASES', referencia: x.referencia, nivelAsignado: b.dataset.nivel}); avisar(`${x.nombre} quedó activa en ${NIVEL_INS[b.dataset.nivel]}`, 'ok', 6000); pintarAdmin(); }
@@ -2312,7 +2322,7 @@ async function adminInscripciones(caja) {
 function dialogoPagoIns(x) {
   const m = abrirModal(`<h2>Confirmar pago de inscripción</h2>
     <div class="pago-datos">
-      <div class="pago-fila monto"><div><small>Valor que debe haber llegado</small><b>${pesos(x.total)}</b><small>${x.matricula ? `Matrícula ${pesos(x.matricula)} + ` : ''}mensualidad ${pesos(x.mensualidad)}</small></div></div>
+      <div class="pago-fila monto"><div><small>Valor que debe haber llegado</small><b>${pesos(x.total)}</b><small>${x.matricula ? `Matrícula ${pesos(x.matricula)} + ` : ''}${x.nivel === 'PERSONALIZADA' ? 'una clase personalizada' : 'mensualidad'} ${pesos(x.mensualidad)}</small></div></div>
       <div class="pago-fila"><div><small>Medio</small><b>${esc(NOMBRE_METODO[x.metodo] || x.metodo)}</b></div></div>
       <div class="pago-fila"><div><small>Alumna / alumno</small><b>${esc(x.nombre)}</b><small>${esc(x.email)} · ${esc(x.telefono)}</small></div></div>
       <div class="pago-fila"><div><small>Referencia · Nivel</small><b>${esc(x.referencia)}</b><small>${esc(NIVEL_INS[x.nivel] || x.nivel)}</small></div></div></div>
