@@ -2322,7 +2322,7 @@ async function adminInscripciones(caja) {
 function dialogoPagoIns(x) {
   const m = abrirModal(`<h2>Confirmar pago de inscripción</h2>
     <div class="pago-datos">
-      <div class="pago-fila monto"><div><small>Valor que debe haber llegado</small><b>${pesos(x.total)}</b><small>${x.matricula ? `Matrícula ${pesos(x.matricula)} + ` : ''}${x.nivel === 'PERSONALIZADA' ? 'una clase personalizada' : 'mensualidad'} ${pesos(x.mensualidad)}</small></div></div>
+      <div class="pago-fila monto"><div><small>Valor que debe haber llegado</small><b>${pesos(x.total)}</b><small>${x.matricula ? `Matrícula ${pesos(x.matricula)} + ` : ''}${x.nivel === 'PERSONALIZADA' ? (x.modalidad === 'MES' ? 'mensualidad anticipada de 4 clases' : 'una clase personalizada') : 'mensualidad'} ${pesos(x.mensualidad)}</small></div></div>
       <div class="pago-fila"><div><small>Medio</small><b>${esc(NOMBRE_METODO[x.metodo] || x.metodo)}</b></div></div>
       <div class="pago-fila"><div><small>Alumna / alumno</small><b>${esc(x.nombre)}</b><small>${esc(x.email)} · ${esc(x.telefono)}</small></div></div>
       <div class="pago-fila"><div><small>Referencia · Nivel</small><b>${esc(x.referencia)}</b><small>${esc(NIVEL_INS[x.nivel] || x.nivel)}</small></div></div></div>
@@ -4270,7 +4270,7 @@ document.addEventListener('DOMContentLoaded', () => { pintarMarco(); enrutar(); 
 <!-- Módulo de firma electrónica (panel y página pública de firma). Servidor propio: firmas/servidor -->
 <script src="firmas.js?v=11"></script>
 <script src="radio-panel.js?v=3"></script>
-<script src="estudiantes-panel.js?v=1"></script>
+<script src="estudiantes-panel.js?v=2"></script>
 <script src="arbol-panel.js?v=1"></script>
 </body>
 </html>

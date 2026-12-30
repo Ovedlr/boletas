@@ -31,7 +31,7 @@ async function adminEstudiantes(caja) {
       <div class="kpi"><small>Valor por confirmar</small><b>${r.porConfirmar ? pesos(r.porConfirmar) : '$0'}</b></div><div class="kpi"><small>Mensualidad vigente</small><b>${pesos(v.mensualidad)}</b></div></div>
     ${v.pendientes.length ? `<div class="pendientes"><h2 style="font-size:1.15rem;margin-bottom:6px">Mensualidades por confirmar (${v.pendientes.length})</h2>
       <p class="mini secundario" style="margin:0 0 6px">Cuando llegue el comprobante al WhatsApp 300 322 0443 con el código del cobro, verifica en tu app que el dinero ingresó y confirma. El estudiante lo ve de inmediato en su espacio, con recibo en PDF.</p>
-      ${v.pendientes.map(p => `<div class="pendiente"><div><b>${esc(p.id)}</b> · ${esc(p.nombre)}<br><span class="mini secundario">${esc(p.mesTexto)} · ${esc(p.referencia)} · ${p.vencido ? 'venció el ' + esc(p.venceDia) : 'pagar hasta ' + esc(p.venceDia)}${p.recordatorio ? ' · recordatorio enviado' : ' · recordatorio pendiente'}</span></div>
+      ${v.pendientes.map(p => `<div class="pendiente"><div><b>${esc(p.id)}</b> · ${esc(p.nombre)}<br><span class="mini secundario">${esc(p.concepto)} · ${esc(p.mesTexto)} · ${esc(p.referencia)} · ${p.vencido ? 'venció el ' + esc(p.venceDia) : 'pagar hasta ' + esc(p.venceDia)}${p.recordatorio ? ' · recordatorio enviado' : ' · recordatorio pendiente'}</span></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="titulo" style="color:var(--color-brillo);margin:0">${pesos(p.valor)}</b><button class="btn btn-peq" data-est="pagar" data-id="${esc(p.id)}">Confirmar pago</button><button class="btn btn-sec btn-peq" data-est="anular" data-id="${esc(p.id)}">Anular</button></div></div>`).join('')}</div>` : ''}
     <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:end;margin:18px 0 12px">
       <div class="campo" style="flex:1;min-width:200px;max-width:340px"><label for="buscar-est">Buscar</label><input id="buscar-est" value="${esc(EST.filtro)}" placeholder="Nombre, documento, celular o referencia"></div>
@@ -44,7 +44,7 @@ async function adminEstudiantes(caja) {
       const pend = e.pagos.filter(p => p.estado === 'PENDIENTE'), ult = e.pagos.find(p => p.estado === 'CONFIRMADO');
       return `<tr><td><b>${esc(e.nombre)}</b><br><span class="mini secundario">${esc(e.tipoDoc)} ${esc(e.documento)} · ${esc(e.referencia)}</span>${e.menor ? `<br><span class="chip chip-aviso" style="margin-top:4px">Menor · ${esc(e.acudienteNombre)}</span>` : ''}</td>
         <td>${esc(e.telefono)}<br><span class="mini">${esc(e.email)}</span></td>
-        <td>${esc(NIVEL_CORTO[e.nivel] || e.nivel)}</td>
+        <td>${esc(NIVEL_CORTO[e.nivel] || e.nivel)}${e.personalizada ? `<br><span class="mini secundario">${e.personalizada.disponibles} clases disponibles${e.personalizada.activo ? '' : ' · CUES en pausa'}</span>` : ''}</td>
         <td>${estCuenta(e)}${e.ultimoIngreso ? `<br><span class="mini secundario">Último ingreso: ${esc(fechaHora(e.ultimoIngreso))}</span>` : e.claveTemporal && e.claveVence ? `<br><span class="mini secundario">Clave temporal vence: ${esc(fechaHora(e.claveVence))}</span>` : ''}</td>
         <td>${pend.length ? estChip(pend.length === 1 ? 'Debe ' + estMesTexto(pend[0].mes) : 'Debe ' + pend.length + ' meses', 'chip-mal') : estChip('Al día', 'chip-ok')}${ult ? `<br><span class="mini secundario">Último pago: ${esc(estMesTexto(ult.mes))}</span>` : ''}</td>
         <td><button class="btn btn-sec btn-peq" data-est="ficha" data-id="${esc(e.id)}">Ver ficha</button>
@@ -106,9 +106,9 @@ function estFicha(e) {
     <h3 style="font-size:1.05rem;margin:16px 0 6px">Pagos</h3>
     <div class="tabla-marco"><table><thead><tr><th>Mes</th><th>Concepto</th><th>Valor</th><th>Estado</th></tr></thead><tbody>
       ${e.pagos.map(p => `<tr><td>${esc(p.mesTexto)}</td><td>${esc(p.concepto)}</td><td>${pesos(p.valor)}</td><td>${p.estado === 'CONFIRMADO' ? estChip('Pagado', 'chip-ok') : estChip('Pendiente', 'chip-aviso')}<br><span class="mini secundario">${p.estado === 'CONFIRMADO' ? esc(estFecha(p.pagada)) : 'hasta ' + esc(p.venceDia)}${p.comprobante ? ' · ' + esc(p.comprobante) : ''}</span></td></tr>`).join('') || '<tr><td colspan="4" class="secundario">Sin pagos.</td></tr>'}</tbody></table></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:12px">
+    ${e.personalizada ? estBloquePersonalizada(e.personalizada) : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:12px">
       <div class="campo" style="margin:0"><label for="mes-cobro">Registrar un mes por adelantado</label><input id="mes-cobro" type="month" value="${esc(mesSig)}"></div>
-      <button class="btn btn-sec btn-peq" type="button" id="nuevo-cobro">Crear cobro</button></div>
+      <button class="btn btn-sec btn-peq" type="button" id="nuevo-cobro">Crear cobro</button></div>`}
     <div class="acciones" style="flex-wrap:wrap">
       <button class="btn btn-sec" type="button" id="reenviar-est" title="Genera una contraseña temporal nueva (7 días) y reenvía el correo de bienvenida">Enviar nueva contraseña temporal</button>
       <button class="btn ${e.estado === 'ACTIVA' ? 'btn-peligro' : ''}" type="button" id="estado-est">${e.estado === 'ACTIVA' ? 'Desactivar cuenta' : 'Activar cuenta'}</button>
@@ -125,9 +125,43 @@ function estFicha(e) {
     const b = ev.currentTarget; bloquear(b, '…');
     try { avisar((await llamarAdmin('estEstado', {id: e.id, estado: activar ? 'ACTIVA' : 'INACTIVA'})).mensaje, 'ok'); m.cerrar(); pintarAdmin(); } catch (err) { desbloquear(b); avisar(err.message, 'error', 8000); }
   });
+  if (e.personalizada) return estAccionesPersonalizada(e, m);
   $('#nuevo-cobro', m.caja).addEventListener('click', async ev => {
     const b = ev.currentTarget; bloquear(b, '…');
     try { avisar((await llamarAdmin('estNuevoCobro', {estudianteId: e.id, mes: $('#mes-cobro', m.caja).value})).mensaje, 'ok', 8000); m.cerrar(); pintarAdmin(); } catch (err) { desbloquear(b); avisar(err.message, 'error', 8000); }
+  });
+}
+
+/* ---------------- Formación personalizada ---------------- */
+const EST_CLASE = {PROGRAMADA: 'Agendada', REALIZADA: 'Realizada', CANCELADA_ESTUDIANTE: 'Canceló el estudiante (se descuenta)', CANCELADA_SIN_COSTO: 'Cancelada sin descontar', CANCELADA_BARAKAH: 'Cancelada por Barakah (se repone)'};
+function estBloquePersonalizada(p) {
+  return `<h3 style="font-size:1.05rem;margin:16px 0 6px">Formación personalizada · ${p.disponibles} clases disponibles${p.activo ? '' : ' · CUES en pausa'}</h3>
+    ${p.disponibilidad ? `<p class="mini secundario" style="margin:0 0 8px">Prefiere: ${esc(p.disponibilidad)}</p>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-peq" type="button" data-pers="CLASE">Cobrar 1 clase</button>
+      <button class="btn btn-peq" type="button" data-pers="MES">Cobrar mensualidad de 4 clases</button>
+      <button class="btn btn-sec btn-peq" type="button" id="enlace-copiar">Copiar enlace del docente</button>
+      <button class="btn btn-sec btn-peq" type="button" id="enlace-wa">Enviarlo por WhatsApp</button>
+      <button class="btn btn-sec btn-peq" type="button" id="enlace-nuevo" title="El enlace anterior deja de funcionar">Cambiar enlace</button></div>
+    <ul class="mini" style="margin:10px 0 0;padding-left:18px">${p.clases.map(c => `<li>${esc(c.texto)} · ${esc(c.hora)} · ${esc(c.docente)} · ${esc(EST_CLASE[c.estado] || c.estado)}${c.nota ? ' · ' + esc(c.nota) : ''}</li>`).join('') || '<li class="secundario">Sin clases agendadas.</li>'}</ul>`;
+}
+function estAccionesPersonalizada(e, m) {
+  const enlace = renovar => llamarAdmin('estEnlaceDocente', {id: e.id, renovar}).then(r => r.url);
+  const texto = url => `Agenda de formación personalizada de ${e.nombre}. Enlace privado, no lo reenvíes: ${url}`;
+  const accion = (sel, fn) => $$(sel, m.caja).forEach(b => b.addEventListener('click', async () => {
+    bloquear(b, '…');
+    try { await fn(b); } catch (err) { avisar(err.message, 'error', 8000); }
+    desbloquear(b);
+  }));
+  accion('[data-pers]', async b => { avisar((await llamarAdmin('estCobroClases', {id: e.id, modalidad: b.dataset.pers})).mensaje, 'ok', 8000); m.cerrar(); pintarAdmin(); });
+  accion('#enlace-copiar', async () => {
+    const url = await enlace(false);
+    try { await navigator.clipboard.writeText(url); avisar('Enlace copiado. Envíalo solo al docente.', 'ok', 8000); } catch (err) { prompt('Copia el enlace del docente:', url); }
+  });
+  accion('#enlace-wa', async () => { location.href = 'https://wa.me/?text=' + encodeURIComponent(texto(await enlace(false))); });
+  accion('#enlace-nuevo', async () => {
+    if (!confirm('El enlace anterior dejará de funcionar. ¿Continuar?')) return;
+    await enlace(true); avisar('Enlace cambiado. Copia y envía el nuevo.', 'ok', 8000);
   });
 }
 
