@@ -1928,7 +1928,7 @@ async function descargarPDF(o, btn, imprimir) {
 const SECCIONES_ADMIN = {
   eventos: {titulo: 'Boletería y eventos', pestanas: [['eventos', 'Eventos: flyer, información y aforo'], ['ventas', 'Ventas y pagos'], ['ingreso', 'Control de ingreso'], ['contactos', 'Contactos'], ['mensajes', 'Mensajes'], ['datos', 'Base de datos (Excel)']]},
   inscripciones: {titulo: 'Inscripciones a clases', pestanas: [['inscripciones', 'Clases regulares'], ['semillas', 'Semillas en Movimiento'], ['estudiantes', 'Estudiantes y mensualidades'], ['asistencia', 'Asistencia'], ['anuncios', 'Anuncios de Mi espacio']]},
-  web: {titulo: 'Página web', pestanas: [['comentarios', 'Comentarios y reseñas'], ['blog', 'Blog'], ['encabezado', 'Encabezado'], ['eventospasados', 'Eventos pasados']]},
+  web: {titulo: 'Página web', pestanas: [['comentarios', 'Comentarios y reseñas'], ['blog', 'Blog'], ['encabezado', 'Encabezado'], ['ventana', 'Ventana de avisos'], ['eventospasados', 'Eventos pasados']]},
   emisora: {titulo: 'Barakah Radio', pestanas: [['emisora', 'Panel de la emisora'], ['radioencabezado', 'Encabezado'], ['radioprogramacion', 'Programación'], ['radiopodcasts', 'Podcasts y directos'], ['radionoticias', 'Noticias'], ['radiodedicatorias', 'Dedicatorias'], ['transmitir', 'Transmitir en vivo (RadioBOSS)']]},
   cues: {titulo: 'Cues · Estudio', pestanas: [['cuesvideos', 'Videos de estudio'], ['cuesestudiantes', 'Estudiantes'], ['cuesrevision', 'Revisión de entregas']]},
   artistas: {titulo: 'Portal de artistas', pestanas: [['artistas', 'Artistas registrados'], ['artsolicitudes', 'Solicitudes y pagos'], ['artpipeline', 'Pipeline de ventas'], ['artseguridad', 'Seguridad']]}
@@ -1989,7 +1989,7 @@ async function pintarAdmin() {
   caja.innerHTML = cargando();
   try {
     if (ADMIN.seccion === 'inscripciones') { await ({inscripciones: adminInscripciones, semillas: adminSemillas, estudiantes: adminEstudiantes, asistencia: adminAsistencia, anuncios: adminAnuncios}[ADMIN.pestana] || adminInscripciones)(caja); return; }   // estudiantes-panel.js
-    if (ADMIN.seccion === 'web') { await ({comentarios: adminComentarios, blog: adminBlog, encabezado: adminEncabezado, eventospasados: adminEventosPasados}[ADMIN.pestana] || adminComentarios)(caja); if (['comentarios', 'blog'].includes(ADMIN.pestana) && WEB.editar === undefined) cajaRecuperacion(caja); return; }
+    if (ADMIN.seccion === 'web') { await ({comentarios: adminComentarios, blog: adminBlog, encabezado: adminEncabezado, ventana: adminVentana, eventospasados: adminEventosPasados}[ADMIN.pestana] || adminComentarios)(caja); if (['comentarios', 'blog'].includes(ADMIN.pestana) && WEB.editar === undefined) cajaRecuperacion(caja); return; }
     if (ADMIN.seccion === 'cues') { await ({cuesvideos: adminCuesVideos, cuesestudiantes: adminCuesEstudiantes, cuesrevision: adminCuesRevision}[ADMIN.pestana] || adminCuesVideos)(caja); return; }
     if (ADMIN.seccion === 'artistas') { await ({artistas: adminArtistas, artsolicitudes: adminArtSolicitudes, artpipeline: adminArtPipeline, artseguridad: adminArtSeguridad}[ADMIN.pestana] || adminArtistas)(caja); return; }
     if (ADMIN.seccion === 'firmas') { await FirmasPanel.pintar(caja, ADMIN.pestana); return; }   // firmas.js
@@ -3447,6 +3447,51 @@ async function subirFotoConMarca(file, carpeta, max = 1600, altura = 0.5) {
   try { await llamarAdmin('subirOriginalWeb', {nombre: file.name, tipo: 'image/jpeg', base64: original.split(',')[1]}); }
   catch (err) { avisar('La foto se subió con marca, pero no se guardó el original (falta actualizar el servidor).', 'error', 7000); }
   return url;
+}
+
+/* ---------- Página web: ventana flotante de avisos ---------- */
+const VENTANA_DEFECTO = {activa: true, titulo: 'Inscripciones abiertas', mensaje: 'Inicio de clases en febrero 2027',
+  disciplinas: ['Danza árabe', 'Danza de la India · Bollywood', 'Danza contemporánea', 'Formación personalizada'],
+  invitacion: 'Ven a moverte con nosotros y empieza el año bailando. Reserva tu cupo desde el formulario.',
+  boton: 'Inscribirme ahora', enlace: '/inscripciones', cierre: 'FIJO', segundos: 20, frecuencia: 'VISITA', hasta: ''};
+async function adminVentana(caja) {
+  let guardada;
+  try { guardada = await llamarAdmin('ventana'); }
+  catch (err) { caja.innerHTML = `<div class="nota">Falta instalar el archivo <b>Ventana.gs</b> en Apps Script (ver servidor/WEB_INSTRUCCIONES.md). Mientras tanto la página muestra la ventana con el contenido de fábrica.<br><span class="mini">${esc(err.message)}</span></div>`; return; }
+  const v = Object.assign({}, VENTANA_DEFECTO, guardada || {});
+  const campo = (id, label, val, max, ph = '', extra = '') => `<div class="campo"><label for="${id}">${label}</label><input id="${id}" maxlength="${max}" value="${esc(val)}" placeholder="${esc(ph)}" ${extra}></div>`;
+  const opcion = (val, actual, texto) => `<option value="${val}" ${val === actual ? 'selected' : ''}>${texto}</option>`;
+  caja.innerHTML = `<div class="nota" style="margin-bottom:16px">Ventana flotante de <a href="https://albarakah.com.co/" target="_blank" rel="noopener">albarakah.com.co</a>. Edita y pulsa <b>Publicar</b>: el cambio se ve al recargar la página.</div>
+    <form id="form-ven" novalidate><div class="tarjeta form-grid">
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ven-activa" ${v.activa ? 'checked' : ''}> Mostrar la ventana en la página</label>
+      ${campo('ven-titulo', 'Título', v.titulo, 70)}${campo('ven-mensaje', 'Mensaje principal', v.mensaje, 120)}
+      <div class="campo"><label for="ven-disc">Disciplinas (una por línea, máximo 8)</label><textarea id="ven-disc" rows="5">${esc((v.disciplinas || []).join('\n'))}</textarea></div>
+      <div class="campo"><label for="ven-inv">Texto de invitación</label><textarea id="ven-inv" rows="2" maxlength="220">${esc(v.invitacion)}</textarea></div>
+      <div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+        ${campo('ven-boton', 'Texto del botón', v.boton, 30)}${campo('ven-enlace', 'Enlace del botón', v.enlace, 300, '/inscripciones')}</div>
+      <div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+        <div class="campo"><label for="ven-cierre">Cómo se cierra</label><select id="ven-cierre">${opcion('FIJO', v.cierre, 'Fija: solo con el botón ✕')}${opcion('AUTO', v.cierre, 'Sola, después de un tiempo')}</select></div>
+        <div class="campo" id="ven-seg-caja"><label for="ven-seg">Segundos antes de cerrarse (3 a 120)</label><input id="ven-seg" type="number" min="3" max="120" value="${esc(v.segundos)}"></div>
+        <div class="campo"><label for="ven-frec">Cuándo aparece</label><select id="ven-frec">${opcion('VISITA', v.frecuencia, 'En cada visita')}${opcion('SESION', v.frecuencia, 'Una vez por sesión')}</select></div>
+        <div class="campo"><label for="ven-hasta">Mostrar hasta (opcional)</label><input id="ven-hasta" type="date" value="${esc(v.hasta)}"></div>
+      </div></div>
+      <div class="acciones" style="justify-content:flex-start;margin-top:14px"><button class="btn" type="submit" id="ven-ok">Publicar en la página</button>
+        <a class="btn btn-sec" href="https://albarakah.com.co/" target="_blank" rel="noopener">Ver la página</a></div>
+    </form>`;
+  const verSegundos = () => { $('#ven-seg-caja').style.display = $('#ven-cierre').value === 'AUTO' ? '' : 'none'; };
+  $('#ven-cierre').addEventListener('change', verSegundos); verSegundos();
+  $('#form-ven').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const b = $('#ven-ok'); bloquear(b, 'Publicando…');
+    const t = id => $(id).value.trim();
+    try {
+      const r = await llamarAdmin('guardarVentana', {ventana: {activa: $('#ven-activa').checked, titulo: t('#ven-titulo'), mensaje: t('#ven-mensaje'),
+        disciplinas: t('#ven-disc').split('\n').map(x => x.trim()).filter(Boolean), invitacion: t('#ven-inv'), boton: t('#ven-boton'), enlace: t('#ven-enlace'),
+        cierre: t('#ven-cierre'), segundos: Number(t('#ven-seg')), frecuencia: t('#ven-frec'), hasta: t('#ven-hasta')}});
+      avisar(r.mensaje, 'ok', 6000);
+    } catch (err) { avisar(err.message, 'error', 8000); }
+    desbloquear(b);
+  });
 }
 
 /* ---------- Página web: encabezado (opción por defecto o carrusel de 1 a 5 imágenes) ---------- */
